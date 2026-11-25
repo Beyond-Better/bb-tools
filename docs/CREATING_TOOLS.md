@@ -93,7 +93,8 @@ advanced-plugin.bbplugin/
      "bbVersion": ">=0.9.0"
    }
    ```
-   See [Plugin Manifest Schema](#plugin-manifest-schema) for complete specification.
+   See [Plugin Manifest Schema](#plugin-manifest-schema) for complete specification, and
+   [Tool Sets](#tool-sets) to give your tools tool sets of their own.
 
 5. **Create Tool Metadata** (`your-tool.tool/info.json`)
    ```json
@@ -103,6 +104,7 @@ advanced-plugin.bbplugin/
      "version": "1.0.0",
      "author": "Your Name",
      "license": "MIT",
+     "toolSets": ["research"],
      "examples": [
        {
          "description": "Example usage description",
@@ -276,6 +278,19 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
       "minItems": 0,
       "default": []
     },
+    "toolSets": {
+      "type": "object",
+      "description": "Tool sets of the plugin's own, keyed by id (see Tool Sets below)",
+      "propertyNames": { "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$", "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": { "type": "string", "maxLength": 500 }
+        }
+      }
+    },
     "bbVersion": {
       "type": "string",
       "description": "Minimum BB version required (semver range)",
@@ -366,6 +381,50 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
 }
 ```
 
+**Plugin with Its Own Tool Sets:**
+```json
+{
+  "name": "patent-tools",
+  "version": "1.0.0",
+  "author": "IP Team",
+  "description": "Search and manage patent records",
+  "license": "MIT",
+  "tools": ["patent_search.tool", "patent_update.tool"],
+  "toolSets": {
+    "patents": { "name": "Patent Tools", "description": "Search and read patent databases" },
+    "patents-write": { "name": "Patent Tools (write)", "description": "Change patent records" }
+  },
+  "bbVersion": ">=0.9.0"
+}
+```
+
+### Tool Sets
+
+Users choose which tools a collaboration gets by selecting tool sets (globally, per project or per collaboration). A
+tool joins tool sets through the `toolSets` list in its `info.json`: BB's built-in sets (`core`, `editing`,
+`coding`, `research`, `data`, `integration`, `professional`, `utility`, ...) or sets the plugin declares in its
+manifest, as above. A tool can be in several; a tool in no selected set isn't offered to the model.
+
+```json
+// patent_search.tool/info.json
+"toolSets": ["patents", "professional"]
+// patent_update.tool/info.json
+"toolSets": ["patents-write"]
+```
+
+Rules for the manifest's `toolSets`:
+
+- **Ids**: lowercase letters and digits, words joined by `-` or `_`, at most 64 characters. `all`, BB's built-in
+  ids and ids starting with `custom_` or `mcp-` (used by custom and MCP server tool sets) can't be declared.
+- **`name`** is required (at most 100 characters); **`description`** is optional (at most 500).
+- An invalid entry, or an id BB or an earlier-loaded plugin already has, is skipped with a warning in the BB API log;
+  the plugin's tools still load, and can still list that id to join the existing set.
+- BB registers the sets before it loads any plugin tools, so a tool of another plugin can join them too. The tool
+  set pickers in the BB app list them with the built-in sets, marked with the plugin's name.
+- When the plugin is removed, its sets go with it; settings that still select them select nothing from them.
+- Declare a set only when it has tools, and keep tools that change things in their own set (e.g. `patents-write`),
+  so read-only setups can leave them out.
+
 ### Validation Requirements
 
 1. **Plugin Name**: Must be kebab-case, lowercase alphanumeric with hyphens
@@ -373,6 +432,7 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
 3. **Component Lists**: All listed tools/datasources must exist as directories
 4. **Directory Names**: Must match the pattern in manifest exactly
 5. **BB Version**: Should specify minimum compatible version
+6. **Tool Sets**: Ids and names as in [Tool Sets](#tool-sets); a bad entry is skipped, not the plugin
 
 ## Tool Types and Considerations
 

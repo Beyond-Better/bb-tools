@@ -20,6 +20,7 @@ table.
 | `message.ts`        | `api/src/llms/llmMessage.ts` (content parts, `LLMAnswerToolUse`)                                                          | types              | Type errors in plugins; wrong shapes in tool results                            |
 | `types.ts`          | `shared/src/types.ts` (token usage, file metadata, tool stats)                                                            | types              | Type errors in plugins                                                          |
 | `llm_tool_tags.tsx` | `api/src/llms/llmToolTags.tsx` (`TOOL_TAGS_BROWSER`, `TOOL_STYLES_*`)                                                     | formatting helpers | Nothing at runtime (each plugin bundles its own copy); looks differ from BB's   |
+| `docs/plugin-manifest-schema.json` | the manifest fields BB reads: `api/src/llms/llmToolRegistry.ts` (`loadPluginPackageMetadata`, `loadPluginToolSets`); `toolSets` rules in `api/src/llms/utils/pluginToolSets.utils.ts` | JSON schema + docs | Nothing at runtime; authors are told rules BB doesn't apply (e.g. which tool set ids it skips) |
 
 ## Checklist for a change to the API's LLMTool
 
