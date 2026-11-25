@@ -73,7 +73,7 @@
     },
     "datasources": {
       "type": "array",
-      "description": "List of datasource directories included in this plugin (future support)",
+      "description": "List of data source directories included in this plugin (<name>.datasource, each with info.json and provider.ts or a built provider.js). BB loads them when the API starts; an entry that is not a plain directory name is skipped. Mirrors bb-saas api/src/dataSources/dataSourceRegistry.ts (loadPluginPackageDataSources).",
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9_-]+\\.datasource$",
