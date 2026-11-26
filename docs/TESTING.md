@@ -178,11 +178,12 @@ const mockInteraction: IConversationInteraction = {
 
 // Mock tool use
 const mockToolUse: LLMAnswerToolUse = {
-  id: 'test-id',
-  name: 'your-tool',
+  toolUseId: 'test-use',
+  toolName: 'your_tool',
   toolInput: {
     // Tool-specific parameters
   },
+  toolValidation: { validated: true, results: '' },
 };
 ```
 
