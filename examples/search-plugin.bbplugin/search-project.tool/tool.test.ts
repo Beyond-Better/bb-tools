@@ -1,272 +1,124 @@
 /**
  * Tests for the Search Project tool.
- * Verifies search functionality, input validation, and output formatting.
+ * Verifies the result shape, input validation and output formatting.
  *
- * Test Coverage:
- * - Basic search functionality
- * - Input validation
- * - Browser output formatting
- * - Console output formatting
- * - Error handling
+ * The example's search helpers are placeholders that find nothing, so these tests check the shape
+ * of what the tool returns, not real matches.
  *
  * @module
  */
 
-import { assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import type {
-  FileMetadata,
   IConversationInteraction,
-  IProjectEditor,
-  LLMMessageContentParts,
-  TokenUsage,
-  ToolUsageStats,
+  LLMAnswerToolUse,
+  LLMToolMetadata,
 } from '@beyondbetter/tools';
+import { withTestProject } from '@beyondbetter/tools/testing';
 import SearchProjectTool from './tool.ts';
+import info from './info.json' with { type: 'json' };
 
-/**
- * Mock implementations of core interfaces for testing.
- * Provides minimal implementations that satisfy interface requirements.
- */
+/** The tool as BB constructs it: name, description, config and its info.json metadata */
+function createTool(): SearchProjectTool {
+  const metadata = { ...info, loadedFrom: 'plugin' } as unknown as LLMToolMetadata;
+  return new SearchProjectTool(info.name, info.description, {}, metadata);
+}
 
-/**
- * Mock project editor for testing.
- * Simulates a basic project environment without actual file operations.
- */
-const mockProjectEditor: IProjectEditor = {
-  projectId: 'test-project',
-  projectRoot: '/test/project',
-  changedFiles: new Set(),
-  changeContents: new Map(),
-  logAndCommitChanges: async () => {},
-  prepareFilesForConversation: async () => [],
-};
+function createToolUse(toolInput: Record<string, unknown>): LLMAnswerToolUse {
+  return {
+    toolUseId: 'test-use',
+    toolName: 'search_project',
+    toolInput,
+    toolValidation: { validated: true, results: '' },
+  };
+}
 
-/**
- * Mock conversation interaction for testing.
- * Provides stub implementations for all required methods.
- * Returns empty or default values for most operations.
- */
-const mockConversationInteraction: IConversationInteraction = {
-  getFileMetadata: () => undefined,
-  readProjectFileContent: async () => '',
-  storeFileRevision: async () => {},
-  getFileRevision: async () => null,
-  getToolUsageStats: () => ({
-    toolCounts: new Map(),
-    toolResults: new Map(),
-    lastToolUse: '',
-    lastToolSuccess: false,
-  }),
-  updateToolStats: () => {},
-  tokenUsageConversation: {
-    inputTokens: 0,
-    outputTokens: 0,
-    totalTokens: 0,
-  },
-  addFileForMessage: () => ({
-    filePath: '',
-    fileMetadata: {} as FileMetadata,
-  }),
-  addFilesForMessage: () => [],
-  createFileContentBlocks: async () => null,
-};
+/** The tool doesn't use the interaction */
+const interaction = {} as IConversationInteraction;
 
-/**
- * Tests basic search functionality.
- * Verifies tool initialization, execution, and result structure.
- *
- * @example Expected Usage
- * ```ts
- * const tool = new SearchProjectTool('search', 'description', {});
- * const result = await tool.runTool(interaction, {
- *   id: 'test',
- *   name: 'search',
- *   toolInput: { filePattern: '*.ts' }
- * }, projectEditor);
- * ```
- */
 Deno.test({
   name: 'SearchProjectTool - Basic functionality',
   async fn() {
-    const tool = new SearchProjectTool(
-      'search_project',
-      'Search project files',
-      {},
-      { async: true },
-    );
+    await withTestProject(async (projectEditor) => {
+      const result = await createTool().runTool(
+        interaction,
+        createToolUse({ filePattern: '*.ts', contentPattern: 'function' }),
+        projectEditor,
+      );
 
-    const result = await tool.runTool(
-      mockConversationInteraction,
-      {
-        id: 'test-use',
-        name: 'search_project',
-        toolInput: {
-          filePattern: '*.ts',
-          contentPattern: 'function',
-        },
-      },
-      mockProjectEditor,
-    );
-
-    // Verify result structure
-    assertEquals(typeof result.toolResults, 'string');
-    assertEquals(typeof result.toolResponse, 'string');
-    assertEquals(typeof result.bbResponse, 'string');
+      assertEquals(typeof result.toolResults, 'string');
+      assertStringIncludes(result.toolResults as string, 'content pattern "function"');
+      assertStringIncludes(result.toolResults as string, 'file pattern "*.ts"');
+      assertStringIncludes(result.toolResponse, 'Found 0 files');
+      assertStringIncludes(result.bbResponse as string, 'BB found 0 files');
+    });
   },
 });
 
-/**
- * Tests browser-based output formatting.
- * Verifies JSX element generation and content structure.
- *
- * @example Expected Output Structure
- * ```tsx
- * {
- *   title: <JSX.Element>,
- *   content: <JSX.Element>,
- *   preview: string
- * }
- * ```
- */
 Deno.test({
   name: 'SearchProjectTool - Browser formatter',
   fn() {
-    const tool = new SearchProjectTool(
-      'search_project',
-      'Search project files',
-      {},
-    );
-
-    const result = tool.formatLogEntryToolUse(
-      {
-        filePattern: '*.ts',
-        contentPattern: 'function',
-        caseSensitive: true,
-      },
+    const result = createTool().formatLogEntryToolUse(
+      { filePattern: '*.ts', contentPattern: 'function', caseSensitive: true },
       'browser',
     );
 
-    // Verify browser formatting
-    assertEquals(typeof result.title, 'object'); // JSX.Element
-    assertEquals(typeof result.content, 'object'); // JSX.Element
-    assertEquals(typeof result.preview, 'string');
-    assertStringIncludes(result.preview, 'function');
+    // JSX elements
+    assertEquals(typeof result.title, 'object');
+    assertEquals(typeof result.content, 'object');
+    assertEquals(result.preview, 'Searching project files with specified criteria');
   },
 });
 
-/**
- * Tests console-based output formatting.
- * Verifies text formatting with ANSI colors and layout.
- *
- * @example Expected Output Structure
- * ```ts
- * {
- *   title: string,    // With ANSI color codes
- *   content: string,  // With indentation and formatting
- *   preview: string   // Summary text
- * }
- * ```
- */
 Deno.test({
   name: 'SearchProjectTool - Console formatter',
   fn() {
-    const tool = new SearchProjectTool(
-      'search_project',
-      'Search project files',
-      {},
-    );
-
-    const result = tool.formatLogEntryToolUse(
-      {
-        filePattern: '*.ts',
-        contentPattern: 'function',
-        caseSensitive: true,
-      },
+    const result = createTool().formatLogEntryToolUse(
+      { filePattern: '*.ts', contentPattern: 'function', caseSensitive: true },
       'console',
     );
 
-    // Verify console formatting
     assertEquals(typeof result.title, 'string');
-    assertEquals(typeof result.content, 'string');
-    assertEquals(typeof result.preview, 'string');
-    assertStringIncludes(result.preview, 'function');
+    assertStringIncludes(result.content as string, 'function');
+    assertStringIncludes(result.content as string, '*.ts');
+    assertEquals(result.preview, 'Searching project files with specified criteria');
   },
 });
 
-/**
- * Tests input validation functionality.
- * Verifies schema validation for various input combinations.
- *
- * Test Cases:
- * - Valid input with all optional fields
- * - Invalid date formats
- * - Missing required fields
- * - Invalid field types
- */
 Deno.test({
   name: 'SearchProjectTool - Input validation',
   fn() {
-    const tool = new SearchProjectTool(
-      'search_project',
-      'Search project files',
-      {},
+    const tool = createTool();
+
+    assert(
+      tool.validateInput({ filePattern: '*.ts', contentPattern: 'function', caseSensitive: true }),
     );
-
-    // Valid input
-    const validInput = {
-      filePattern: '*.ts',
-      contentPattern: 'function',
-      caseSensitive: true,
-    };
-    assertEquals(tool.validateInput(validInput), true);
-
-    // Invalid input (invalid date format)
-    const invalidInput = {
-      filePattern: '*.ts',
-      dateAfter: 'invalid-date',
-    };
-    assertEquals(tool.validateInput(invalidInput), false);
+    assert(!tool.validateInput({ filePattern: '*.ts', caseSensitive: 'yes' }));
+    assert(!tool.validateInput({ sizeMin: 'large' }));
   },
 });
 
-/**
- * Tests result formatting for both browser and console output.
- * Verifies consistent formatting across different environments.
- *
- * Test Cases:
- * - Browser output with JSX elements
- * - Console output with ANSI colors
- * - File list formatting
- * - Match count display
- */
 Deno.test({
   name: 'SearchProjectTool - Result formatting',
   fn() {
-    const tool = new SearchProjectTool(
-      'search_project',
-      'Search project files',
-      {},
-    );
-
+    const tool = createTool();
     const resultContent = '2 files match the search criteria: content pattern "function"\n' +
-      'src/file1.ts\nsrc/file2.ts';
+      '<files>\nsrc/file1.ts\nsrc/file2.ts\n</files>';
 
-    // Test browser formatting
-    const browserResult = tool.formatLogEntryToolResult(
-      resultContent,
-      'browser',
-    );
-    assertEquals(typeof browserResult.title, 'object'); // JSX.Element
-    assertEquals(typeof browserResult.content, 'object'); // JSX.Element
-    assertStringIncludes(browserResult.preview, '2 files');
+    const browserResult = tool.formatLogEntryToolResult(resultContent, 'browser');
+    assertEquals(typeof browserResult.title, 'object');
+    assertEquals(typeof browserResult.content, 'object');
+    assertEquals(browserResult.preview, 'Found 2 files');
 
-    // Test console formatting
-    const consoleResult = tool.formatLogEntryToolResult(
-      resultContent,
+    const consoleResult = tool.formatLogEntryToolResult(resultContent, 'console');
+    assertEquals(typeof consoleResult.title, 'string');
+    assertStringIncludes(consoleResult.content as string, 'src/file1.ts');
+    assertEquals(consoleResult.preview, 'Found 2 files');
+
+    const errorResult = tool.formatLogEntryToolResult(
+      'Error: unreadable directory\n\n0 files match the search criteria: file pattern "*.ts"',
       'console',
     );
-    assertEquals(typeof consoleResult.title, 'string');
-    assertEquals(typeof consoleResult.content, 'string');
-    assertStringIncludes(consoleResult.preview, '2 files');
+    assertEquals(errorResult.preview, 'Search completed with 1 error(s)');
   },
 });

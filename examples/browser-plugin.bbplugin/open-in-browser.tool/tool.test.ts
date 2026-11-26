@@ -1,297 +1,119 @@
 /**
  * Tests for the Open in Browser tool.
- * Verifies URL handling, browser selection, error cases, and output formatting.
+ * Verifies the URL limit, local file path checks and output formatting.
  *
- * Test Coverage:
- * - URL validation and handling
- * - Local file path resolution
- * - Browser selection and customization
- * - Error handling and validation
- * - Output formatting for browser and console
+ * None of these tests opens a browser: the tool opens URLs through `npm:open`, which starts a
+ * process, so only inputs the tool rejects before opening anything are run.
  *
  * @module
  */
 
-import {
-  assertEquals,
-  assertRejects,
-  assertStringIncludes,
-} from 'https://deno.land/std@0.217.0/assert/mod.ts';
-import { assertSpyCalls, spy } from 'https://deno.land/std@0.217.0/testing/mock.ts';
-import { withTestProject } from 'jsr:@beyondbetter/tools/testing';
+import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import type {
+  IConversationInteraction,
+  LLMAnswerToolUse,
+  LLMToolMetadata,
+} from '@beyondbetter/tools';
+import { withTestProject } from '@beyondbetter/tools/testing';
 import OpenInBrowserTool from './tool.ts';
-import type { IConversationInteraction, LLMAnswerToolUse } from 'jsr:@beyondbetter/tools';
+import info from './info.json' with { type: 'json' };
+import type { LLMToolOpenInBrowserResult } from './types.ts';
 
-/**
- * Mock implementation of IConversationInteraction.
- * Provides minimal implementation for testing.
- */
-
-const mockInteraction: IConversationInteraction = {
-  getFileMetadata: () => ({ type: 'text', size: 100, last_modified: new Date().toISOString() }),
-  readProjectFileContent: async () => 'test content',
-};
-
-/**
- * Creates mock tool use objects for testing.
- * Generates consistent test data with configurable URLs and browser.
- *
- * @param urls - Array of URLs or file paths to open
- * @param browser - Optional browser selection
- * @returns Mock tool use object
- */
+/** The tool as BB constructs it: name, description, config and its info.json metadata */
+function createTool(): OpenInBrowserTool {
+  const metadata = { ...info, loadedFrom: 'plugin' } as unknown as LLMToolMetadata;
+  return new OpenInBrowserTool(info.name, info.description, {}, metadata);
+}
 
 function createToolUse(urls: string[], browser = 'default'): LLMAnswerToolUse {
   return {
-    id: 'test-id',
-    name: 'open-in-browser',
+    toolUseId: 'test-id',
+    toolName: 'open_in_browser',
     toolInput: { urls, browser },
+    toolValidation: { validated: true, results: '' },
   };
 }
 
-/**
- * Tests URL validation functionality.
- * Verifies handling of web URLs and file URLs.
- */
+/** The tool doesn't use the interaction */
+const interaction = {} as IConversationInteraction;
+
 Deno.test({
-  name: 'OpenInBrowserTool - validates URLs correctly',
+  name: 'OpenInBrowserTool - rejects more than 6 URLs',
   async fn() {
     await withTestProject(async (projectEditor) => {
-      const tool = new OpenInBrowserTool();
-      const originalCommand = Deno.Command;
-
-      try {
-        // Mock Deno.Command
-        (Deno as any).Command = function (cmd: string, options: any) {
-          return {
-            output: async () => ({ code: 0 }),
-          };
-        };
-
-        // Test valid URL
-        const validResult = await tool.runTool(
-          mockInteraction,
-          createToolUse(['https://example.com']),
-          projectEditor,
-        );
-        assertStringIncludes(validResult.toolResults, 'Successfully sent command');
-
-        // Test valid file URL
-        const fileResult = await tool.runTool(
-          mockInteraction,
-          createToolUse(['file:///path/to/file.html']),
-          projectEditor,
-        );
-        assertStringIncludes(fileResult.toolResults, 'Successfully sent command');
-      } finally {
-        // Restore original Deno.Command
-        (Deno as any).Command = originalCommand;
-      }
-    });
-  },
-});
-
-/**
- * Tests local file path handling.
- * Verifies conversion of project paths to file:// URLs.
- */
-Deno.test({
-  name: 'OpenInBrowserTool - handles local file paths',
-  async fn() {
-    await withTestProject(async (projectEditor) => {
-      const tool = new OpenInBrowserTool();
-      const originalCommand = Deno.Command;
-      const commandSpy = spy((cmd: string, options: any) => ({
-        output: async () => ({ code: 0 }),
-      }));
-
-      try {
-        // Create a test file
-        const testFile = 'test.html';
-        await Deno.writeTextFile(
-          projectEditor.resolveProjectPath(testFile),
-          '<html>Test</html>',
-        );
-
-        // Mock Deno.Command
-        (Deno as any).Command = commandSpy;
-
-        // Test opening local file
-        const result = await tool.runTool(
-          mockInteraction,
-          createToolUse([testFile]),
-          projectEditor,
-        );
-
-        assertStringIncludes(result.toolResults, 'Successfully sent command');
-        assertSpyCalls(commandSpy, 1);
-      } finally {
-        // Restore original Deno.Command
-        (Deno as any).Command = originalCommand;
-      }
-    });
-  },
-});
-
-/**
- * Tests browser selection functionality.
- * Verifies default, specific, and custom browser handling.
- */
-Deno.test({
-  name: 'OpenInBrowserTool - handles browser selection',
-  async fn() {
-    await withTestProject(async (projectEditor) => {
-      const tool = new OpenInBrowserTool();
-      const originalCommand = Deno.Command;
-      const commandSpy = spy((cmd: string, options: any) => ({
-        output: async () => ({ code: 0 }),
-      }));
-
-      try {
-        // Mock Deno.Command
-        (Deno as any).Command = commandSpy;
-
-        // Test with default browser
-        await tool.runTool(
-          mockInteraction,
-          createToolUse(['https://example.com']),
-          projectEditor,
-        );
-
-        // Test with specific browser
-        await tool.runTool(
-          mockInteraction,
-          createToolUse(['https://example.com'], 'firefox'),
-          projectEditor,
-        );
-
-        // Test with custom browser
-        await tool.runTool(
-          mockInteraction,
-          createToolUse(['https://example.com'], 'custom-browser'),
-          projectEditor,
-        );
-
-        assertSpyCalls(commandSpy, 3);
-      } finally {
-        // Restore original Deno.Command
-        (Deno as any).Command = originalCommand;
-      }
-    });
-  },
-});
-
-/**
- * Tests error handling scenarios.
- * Verifies URL limits, invalid paths, and security boundaries.
- */
-Deno.test({
-  name: 'OpenInBrowserTool - handles errors correctly',
-  async fn() {
-    await withTestProject(async (projectEditor) => {
-      const tool = new OpenInBrowserTool();
-
-      // Test too many URLs
+      const urls = ['1', '2', '3', '4', '5', '6', '7'].map((n) => `https://example.com/${n}`);
       await assertRejects(
-        () =>
-          tool.runTool(
-            mockInteraction,
-            createToolUse([
-              'url1',
-              'url2',
-              'url3',
-              'url4',
-              'url5',
-              'url6',
-              'url7',
-            ]),
-            projectEditor,
-          ),
+        () => createTool().runTool(interaction, createToolUse(urls), projectEditor),
         Error,
         'Too many URLs',
       );
-
-      // Test invalid file path
-      await assertRejects(
-        () =>
-          tool.runTool(
-            mockInteraction,
-            createToolUse(['nonexistent.html']),
-            projectEditor,
-          ),
-        Error,
-        'does not exist',
-      );
-
-      // Test path outside project
-      await assertRejects(
-        () =>
-          tool.runTool(
-            mockInteraction,
-            createToolUse(['../outside.html']),
-            projectEditor,
-          ),
-        Error,
-        'outside project root',
-      );
     });
   },
 });
 
-/**
- * Tests browser output formatting.
- * Verifies JSX element generation for single and multiple URLs.
- */
 Deno.test({
-  name: 'OpenInBrowserTool - formats browser output correctly',
-  fn() {
-    const tool = new OpenInBrowserTool();
+  name: 'OpenInBrowserTool - reports missing and outside-project local files',
+  async fn() {
+    await withTestProject(async (projectEditor) => {
+      const result = await createTool().runTool(
+        interaction,
+        createToolUse(['nonexistent.html', '../outside.html']),
+        projectEditor,
+      );
 
-    // Test browser formatter with single URL
-    const singleResult = tool.formatLogEntryToolUse(
-      { urls: ['https://example.com'] },
-      'browser',
-    );
-    assertEquals(typeof singleResult, 'object');
-
-    // Test browser formatter with multiple URLs and custom browser
-    const multiResult = tool.formatLogEntryToolUse(
-      {
-        urls: ['https://example.com', 'file.html'],
-        browser: 'firefox',
-      },
-      'browser',
-    );
-    assertEquals(typeof multiResult, 'object');
+      const { opensSuccess, opensError } =
+        (result.bbResponse as LLMToolOpenInBrowserResult['bbResponse']).data;
+      assertEquals(opensSuccess, []);
+      assertEquals(opensError.length, 2);
+      assertStringIncludes(opensError[0], 'File nonexistent.html does not exist');
+      assertStringIncludes(opensError[1], 'Path ../outside.html is outside project root');
+      assertStringIncludes(result.toolResponse, 'Encountered 2 error(s)');
+    });
   },
 });
 
-/**
- * Tests console output formatting.
- * Verifies text formatting with ANSI colors for single and multiple URLs.
- */
 Deno.test({
-  name: 'OpenInBrowserTool - formats console output correctly',
+  name: 'OpenInBrowserTool - formats tool use',
   fn() {
-    const tool = new OpenInBrowserTool();
+    const tool = createTool();
+    const input = { urls: ['https://example.com', 'file.html'], browser: 'firefox' };
 
-    // Test console formatter with single URL
-    const singleResult = tool.formatLogEntryToolUse(
-      { urls: ['https://example.com'] },
-      'console',
+    const browser = tool.formatLogEntryToolUse(input, 'browser');
+    assertEquals(typeof browser.content, 'object');
+    assertEquals(browser.preview, 'Opening 2 URL(s) in firefox');
+
+    const console = tool.formatLogEntryToolUse(input, 'console');
+    assertStringIncludes(console.content as string, 'https://example.com');
+    assertStringIncludes(console.content as string, 'file.html');
+    assertStringIncludes(console.content as string, 'firefox');
+    assertEquals(
+      tool.formatLogEntryToolUse({ urls: ['https://example.com'] }, 'console').preview,
+      'Opening 1 URL(s) in default browser',
     );
-    assertStringIncludes(singleResult, 'https://example.com');
+  },
+});
 
-    // Test console formatter with multiple URLs and custom browser
-    const multiResult = tool.formatLogEntryToolUse(
-      {
-        urls: ['https://example.com', 'file.html'],
-        browser: 'firefox',
+Deno.test({
+  name: 'OpenInBrowserTool - formats tool results',
+  fn() {
+    const tool = createTool();
+    const resultContent: LLMToolOpenInBrowserResult = {
+      toolResult: [],
+      bbResponse: {
+        data: {
+          opensSuccess: ['Successfully sent command to open https://example.com in firefox'],
+          opensError: ['missing.html could not be opened - File missing.html does not exist'],
+        },
       },
-      'console',
-    );
-    assertStringIncludes(multiResult, 'https://example.com');
-    assertStringIncludes(multiResult, 'file.html');
-    assertStringIncludes(multiResult, 'firefox');
+    };
+
+    const browser = tool.formatLogEntryToolResult(resultContent, 'browser');
+    assertEquals(typeof browser.content, 'object');
+    assertEquals(browser.preview, 'Opened 1 URL');
+
+    const console = tool.formatLogEntryToolResult(resultContent, 'console');
+    assertStringIncludes(console.content as string, 'https://example.com');
+    assertStringIncludes(console.content as string, 'missing.html could not be opened');
+    assertEquals(console.preview, 'Opened 1 URL');
   },
 });

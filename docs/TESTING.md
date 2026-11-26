@@ -188,18 +188,19 @@ const mockToolUse: LLMAnswerToolUse = {
 
 ### Test Project Setup
 
+`@beyondbetter/tools/testing` (`testing.ts`) exports `withTestProject`, which runs a test with a
+project editor rooted in a temporary directory and removes it afterwards, and
+`createTestProjectEditor(projectRoot)`, the editor it uses: `IProjectEditor` on the real file
+system, rejecting paths outside the root. The examples' `tool.test.ts` files use it.
+
 ```typescript
-export async function withTestProject(
-  fn: (projectEditor: IProjectEditor) => Promise<void>,
-) {
-  const tempDir = await Deno.makeTempDir();
-  try {
-    const projectEditor = createTestProjectEditor(tempDir);
-    await fn(projectEditor);
-  } finally {
-    await Deno.remove(tempDir, { recursive: true });
-  }
-}
+import { withTestProject } from '@beyondbetter/tools/testing';
+
+await withTestProject(async (projectEditor) => {
+  const path = await projectEditor.resolveProjectFilePath('test.html');
+  await Deno.writeTextFile(path, '<html>Test</html>');
+  // run the tool with projectEditor
+});
 ```
 
 ## Testing Best Practices
