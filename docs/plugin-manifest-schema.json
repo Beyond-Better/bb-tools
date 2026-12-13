@@ -73,7 +73,7 @@
     },
     "datasources": {
       "type": "array",
-      "description": "List of datasource directories included in this plugin (future support)",
+      "description": "List of data source directories included in this plugin (<name>.datasource, each with info.json and provider.ts or a built provider.js). BB loads them when the API starts; an entry that is not a plain directory name is skipped. Mirrors bb-saas api/src/dataSources/dataSourceRegistry.ts (loadPluginPackageDataSources).",
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9_-]+\\.datasource$",
@@ -85,6 +85,40 @@
       "minItems": 0,
       "uniqueItems": true,
       "default": []
+    },
+    "toolSets": {
+      "type": "object",
+      "description": "Tool sets of the plugin's own, keyed by id (shaped like BB's built-in toolsets.json). BB registers them while the plugin is loaded; tools join them through the toolSets list in their info.json. Invalid ids, ids BB or an earlier-loaded plugin already has, 'all', and ids starting with 'custom_' or 'mcp-' are skipped with a warning (the plugin still loads). Mirrors bb-saas api/src/llms/utils/pluginToolSets.utils.ts.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tool set name shown to users",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "string",
+            "description": "What the tool set is for, shown to users",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "examples": [
+        {
+          "patents": {
+            "name": "Patent Tools",
+            "description": "Search and read patent databases"
+          }
+        }
+      ]
     },
     "bbVersion": {
       "type": "string",

@@ -12,7 +12,8 @@ The BB plugin framework provides a structured way to create and distribute tools
 Plugins are packaged as `.bbplugin` directories containing:
 - **manifest.json**: Required plugin metadata
 - **Tool components**: One or more `.tool` directories
-- **Datasource components**: Optional `.datasource` directories (future support)
+- **Datasource components**: Optional `.datasource` directories, listed in the manifest's `datasources` (see
+  CREATING_TOOLS.md, Data Sources)
 
 **Note**: Standalone `.tool` directories are deprecated but still supported for backward compatibility.
 
