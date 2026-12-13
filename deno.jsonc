@@ -5,13 +5,14 @@
   "exports": {
     ".": "./mod.ts",
     "./llm-tools": "./llm_tool.ts",
+    "./testing": "./testing.ts",
     "./examples": "./examples/mod.ts",
     "./examples/open-in-browser": "./examples/browser-plugin.bbplugin/open-in-browser.tool/tool.ts",
     "./examples/search-project": "./examples/search-plugin.bbplugin/search-project.tool/tool.ts"
   },
   "tasks": {
     "publish": "deno publish",
-    "test": "deno test --allow-read --allow-write",
+    "test": "deno test --allow-read --allow-write --allow-env",
     "format": "deno fmt",
     "check": "deno check mod.ts",
     "lint": "deno lint *.ts *.tsx",

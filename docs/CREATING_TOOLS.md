@@ -287,7 +287,8 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
         "properties": {
           "name": { "type": "string", "minLength": 1, "maxLength": 100 },
           "description": { "type": "string", "maxLength": 500 }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "bbVersion": {
@@ -415,7 +416,9 @@ Rules for the manifest's `toolSets`:
 
 - **Ids**: lowercase letters and digits, words joined by `-` or `_`, at most 64 characters. `all`, BB's built-in
   ids and ids starting with `custom_` or `mcp-` (used by custom and MCP server tool sets) can't be declared.
-- **`name`** is required (at most 100 characters); **`description`** is optional (at most 500).
+- **`name`** is required (at most 100 characters); **`description`** is optional (at most 500). The schema
+  allows no other fields in an entry; BB ignores any it finds, with a warning in the API log, and still
+  registers the set.
 - An invalid entry, or an id BB or an earlier-loaded plugin already has, is skipped with a warning in the BB API log;
   the plugin's tools still load, and can still list that id to join the existing set.
 - BB registers the sets before it loads any plugin tools, so a tool of another plugin can join them too. The tool

@@ -95,6 +95,7 @@
       },
       "additionalProperties": {
         "type": "object",
+        "description": "A tool set: name and description only. BB reads no other fields; it ignores them with a warning in the API log and still registers the set, so this schema rejects them to catch typos.",
         "required": ["name"],
         "properties": {
           "name": {
