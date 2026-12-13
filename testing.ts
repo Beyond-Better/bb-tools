@@ -19,7 +19,7 @@
  * @module
  */
 
-import { isAbsolute, join, normalize, relative, resolve } from '@std/path';
+import { isAbsolute, join, normalize, relative, resolve, SEPARATOR } from '@std/path';
 import type { IProjectEditor } from './project_editor.ts';
 
 /**
@@ -36,7 +36,8 @@ export function createTestProjectEditor(
     normalize(isAbsolute(filePath) ? filePath : join(root, filePath));
   const isWithin = (filePath: string) => {
     const rel = relative(root, absolutePath(filePath));
-    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+    // `..` as a whole path segment only: a root file may be named like `..foo`
+    return rel !== '..' && !rel.startsWith(`..${SEPARATOR}`) && !isAbsolute(rel);
   };
 
   const editor: IProjectEditor = {
