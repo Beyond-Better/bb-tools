@@ -42,10 +42,9 @@ advanced-plugin.bbplugin/
 │   ├── tool.ts
 │   ├── info.json
 │   └── ...
-└── api-datasource.datasource/  # Datasource component (future support)
-    ├── datasource.ts
-    ├── info.json
-    └── ...
+└── api-datasource.datasource/  # Data source component (see Data Sources below)
+    ├── provider.ts      # The provider class, a named export
+    └── info.json        # Data source metadata
 ```
 
 ## Step-by-Step Guide
@@ -71,7 +70,7 @@ advanced-plugin.bbplugin/
        requiredActions: string[]; // Functionality
        errorScenarios: string[]; // Error cases
      }[];
-     datasources?: {...}[];     // Future datasource components
+     datasources?: {...}[];     // Data source components (see Data Sources)
    }
    ```
 
@@ -93,7 +92,8 @@ advanced-plugin.bbplugin/
      "bbVersion": ">=0.9.0"
    }
    ```
-   See [Plugin Manifest Schema](#plugin-manifest-schema) for complete specification.
+   See [Plugin Manifest Schema](#plugin-manifest-schema) for complete specification, and
+   [Tool Sets](#tool-sets) to give your tools tool sets of their own.
 
 5. **Create Tool Metadata** (`your-tool.tool/info.json`)
    ```json
@@ -103,6 +103,7 @@ advanced-plugin.bbplugin/
      "version": "1.0.0",
      "author": "Your Name",
      "license": "MIT",
+     "toolSets": ["research"],
      "examples": [
        {
          "description": "Example usage description",
@@ -267,7 +268,7 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
     },
     "datasources": {
       "type": "array",
-      "description": "List of datasource directories included in plugin",
+      "description": "List of data source directories included in plugin (see Data Sources below)",
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9_-]+\\.datasource$",
@@ -275,6 +276,20 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
       },
       "minItems": 0,
       "default": []
+    },
+    "toolSets": {
+      "type": "object",
+      "description": "Tool sets of the plugin's own, keyed by id (see Tool Sets below)",
+      "propertyNames": { "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$", "maxLength": 64 },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": { "type": "string", "maxLength": 500 }
+        },
+        "additionalProperties": false
+      }
     },
     "bbVersion": {
       "type": "string",
@@ -366,13 +381,107 @@ The `manifest.json` file is required at the root of every `.bbplugin` package. I
 }
 ```
 
+**Plugin with Its Own Tool Sets:**
+```json
+{
+  "name": "patent-tools",
+  "version": "1.0.0",
+  "author": "IP Team",
+  "description": "Search and manage patent records",
+  "license": "MIT",
+  "tools": ["patent_search.tool", "patent_update.tool"],
+  "toolSets": {
+    "patents": { "name": "Patent Tools", "description": "Search and read patent databases" },
+    "patents-write": { "name": "Patent Tools (write)", "description": "Change patent records" }
+  },
+  "bbVersion": ">=0.9.0"
+}
+```
+
+### Tool Sets
+
+Users choose which tools a collaboration gets by selecting tool sets (globally, per project or per collaboration). A
+tool joins tool sets through the `toolSets` list in its `info.json`: BB's built-in sets (`core`, `editing`,
+`coding`, `research`, `data`, `integration`, `professional`, `utility`, ...) or sets the plugin declares in its
+manifest, as above. A tool can be in several; a tool in no selected set isn't offered to the model.
+
+```json
+// patent_search.tool/info.json
+"toolSets": ["patents", "professional"]
+// patent_update.tool/info.json
+"toolSets": ["patents-write"]
+```
+
+Rules for the manifest's `toolSets`:
+
+- **Ids**: lowercase letters and digits, words joined by `-` or `_`, at most 64 characters. `all`, BB's built-in
+  ids and ids starting with `custom_` or `mcp-` (used by custom and MCP server tool sets) can't be declared.
+- **`name`** is required (at most 100 characters); **`description`** is optional (at most 500). The schema
+  allows no other fields in an entry; BB ignores any it finds, with a warning in the API log, and still
+  registers the set.
+- An invalid entry, or an id BB or an earlier-loaded plugin already has, is skipped with a warning in the BB API log;
+  the plugin's tools still load, and can still list that id to join the existing set.
+- BB registers the sets before it loads any plugin tools, so a tool of another plugin can join them too. The tool
+  set pickers in the BB app list them with the built-in sets, marked with the plugin's name.
+- When the plugin is removed, its sets go with it; settings that still select them select nothing from them.
+- Declare a set only when it has tools, and keep tools that change things in their own set (e.g. `patents-write`),
+  so read-only setups can leave them out.
+
+### Data Sources
+
+A plugin can add data source types as well as tools (BB API since bb-saas-f47go.22). List each data source
+directory of the package in the manifest's `datasources`:
+
+```json
+"datasources": ["records.datasource"]
+```
+
+```
+records.datasource/
+├── info.json      # Required: data source metadata
+└── provider.ts    # The provider class, a named export (built: provider.js)
+```
+
+```json
+// records.datasource/info.json
+{
+  "name": "records",
+  "providerClass": "RecordsProvider",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "license": "MIT",
+  "description": "My Service records as read-only resources",
+  "productVariants": ["saas"],
+  "capabilities": ["read", "list", "search"]
+}
+```
+
+- **`name`** is the provider type (`providerType`): the `records` in `records://...` resource URIs. It must equal
+  the provider's `providerType`. A built-in data source with the same name is replaced.
+- **`providerClass`** names the class `provider.ts` exports. BB creates it with `new ProviderClass()` (no
+  constructor arguments). bb-tools has no provider base class yet: extend BB's `BBDataSourceProvider`
+  (`api/dataSources/bbDataSourceProvider.ts`) and return a `BBResourceAccessor`
+  (`api/dataSources/bbResourceAccessor.ts`) through the bb-saas import map, as the bb-admin plugin's `adm` data
+  source does (bb-saas `adm/plugin/bb-admin.bbplugin/adm.datasource/`).
+- **`productVariants`** must include `saas`.
+- **Entries** are directory names inside the package, not paths; others are skipped with a warning, and a data
+  source directory the manifest doesn't list is not loaded.
+- BB reads data sources when the API **starts**: restart it after installing, updating or removing the plugin.
+- **Permission checks** use the acting user of the request or tool call (`getActingUserContext()` from bb-saas
+  `api/auth/actingUserStore.ts`), never the connection's `userContext` (whoever loaded the project first); refuse
+  when there is none. The store is shared with a built plugin's own copy, so this works built too.
+
+Details: bb-saas `docs/development/guides/building-plugins.md` (Plugin data sources).
+
 ### Validation Requirements
 
 1. **Plugin Name**: Must be kebab-case, lowercase alphanumeric with hyphens
 2. **Version**: Must follow semantic versioning (major.minor.patch)
-3. **Component Lists**: All listed tools/datasources must exist as directories
+3. **Component Lists**: All listed tools/datasources must exist as directories (a data source entry that isn't
+   a plain `<name>.datasource` directory name is skipped)
 4. **Directory Names**: Must match the pattern in manifest exactly
 5. **BB Version**: Should specify minimum compatible version
+6. **Tool Sets**: Ids and names as in [Tool Sets](#tool-sets); a bad entry is skipped, not the plugin
 
 ## Tool Types and Considerations
 

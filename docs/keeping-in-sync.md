@@ -15,11 +15,12 @@ table.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------- |
 | `llm_tool.ts`       | `api/src/llms/llmTool.ts`; `LLMToolMetadata` and its types in `api/src/llms/llmToolManager.ts`                            | base class + types | **Runtime**: a member the API calls but the class lacks throws for every plugin |
 | `interaction.ts`    | `api/src/llms/interactions/conversationInteraction.ts` (and `baseInteraction.ts`), as seen by tools                       | interface          | Compile only: a plugin calling a member the API dropped fails when it runs it   |
-| `project_editor.ts` | `api/src/editor/projectEditor.ts`, as seen by tools                                                                       | interface          | Same as above                                                                   |
+| `project_editor.ts` | `api/src/editor/projectEditor.ts`, as seen by tools (`testing.ts` implements it for tests; change both together)         | interface          | Same as above                                                                   |
 | `data_source.ts`    | `api/src/dataSources/dataSourceConnection.ts` and the provider/capability types in `shared/src/types/dataSource.types.ts` | interface + types  | Same as above                                                                   |
 | `message.ts`        | `api/src/llms/llmMessage.ts` (content parts, `LLMAnswerToolUse`)                                                          | types              | Type errors in plugins; wrong shapes in tool results                            |
 | `types.ts`          | `shared/src/types.ts` (token usage, file metadata, tool stats)                                                            | types              | Type errors in plugins                                                          |
 | `llm_tool_tags.tsx` | `api/src/llms/llmToolTags.tsx` (`TOOL_TAGS_BROWSER`, `TOOL_STYLES_*`)                                                     | formatting helpers | Nothing at runtime (each plugin bundles its own copy); looks differ from BB's   |
+| `docs/plugin-manifest-schema.json` | the manifest fields BB reads: `api/src/llms/llmToolRegistry.ts` (`loadPluginPackageMetadata`, `loadPluginToolSets`); `toolSets` rules in `api/src/llms/utils/pluginToolSets.utils.ts` | JSON schema + docs | Nothing at runtime; authors are told rules BB doesn't apply (e.g. which tool set ids it skips) |
 
 ## Checklist for a change to the API's LLMTool
 

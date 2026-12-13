@@ -208,7 +208,7 @@ export default class LLMToolOpenInBrowser extends LLMTool {
    */
   private async resolveLocalPath(projectEditor: IProjectEditor, path: string): Promise<string> {
     // Check if path is within project
-    if (!projectEditor.isPathWithinProject(path)) {
+    if (!(await projectEditor.isPathWithinProject(path))) {
       throw new Error(`Path ${path} is outside project root`);
     }
 

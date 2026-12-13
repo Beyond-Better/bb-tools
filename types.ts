@@ -36,6 +36,16 @@ export interface TokenUsage {
   cacheCreationInputTokens?: number;
   cacheReadInputTokens?: number;
   thoughtTokens?: number;
+  /**
+   * Portion of outputTokens that is generated image content (e.g. Gemini image generation),
+   * billed at the model's image output rate.
+   */
+  imageOutputTokens?: number;
+  /**
+   * Portion of inputTokens that is image input (e.g. the input images of an OpenAI GPT Image
+   * edit), billed at the model's image input rate.
+   */
+  imageInputTokens?: number;
   totalAllTokens?: number;
 }
 
