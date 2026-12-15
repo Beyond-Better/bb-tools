@@ -111,6 +111,17 @@ export interface DataSourceConnection {
   name: string;
 
   /**
+   * The connection's own description, set by the user (at most 2000 characters).
+   * When absent, the provider's description applies.
+   *
+   * @example
+   * ```ts
+   * const about = dsConnection.customDescription ?? 'No description';
+   * ```
+   */
+  customDescription?: string;
+
+  /**
    * Provider type (filesystem, google, notion, etc.).
    *
    * @example
