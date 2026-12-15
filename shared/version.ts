@@ -6,7 +6,7 @@
  * DO NOT EDIT MANUALLY - Changes will be overwritten
  *
  * Source: deno.jsonc (root)
- * Last updated: 2026-12-13T01:48:47.771Z
+ * Last updated: 2026-12-15T03:59:13.754Z
  */
 
 /**
@@ -20,7 +20,7 @@
  * Current package version
  * @constant
  */
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 
 /**
  * Package name
