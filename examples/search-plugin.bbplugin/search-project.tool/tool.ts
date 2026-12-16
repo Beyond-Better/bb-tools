@@ -3,6 +3,10 @@
  * Provides functionality to search project files by content pattern (grep),
  * file name pattern (glob), modification date, and file size.
  *
+ * It shows how a plugin tool reaches project content: it finds the project's primary data source
+ * (`projectEditor.getDsConnectionsById()`), checks what it may do (`hasCapability`), lists files
+ * with the data source's resource accessor (`listResources`) and reads them (`loadResource`).
+ *
  * Features:
  * - Content search with regex support
  * - File name pattern matching with globs
@@ -34,12 +38,15 @@
  */
 
 import LLMTool, {
+  type DataSourceConnection,
   type IConversationInteraction,
   type IProjectEditor,
   type LLMAnswerToolUse,
   type LLMToolInputSchema,
   type LLMToolLogEntryFormattedResult,
   type LLMToolRunResult,
+  type ResourceAccessor,
+  type ResourceMetadata,
 } from '@beyondbetter/tools';
 
 import {
@@ -196,37 +203,29 @@ Leave empty to search only by file name, date, or size.`,
       sizeMax,
     } = input;
 
-    try {
-      let result;
-      if (contentPattern) {
-        // Search file contents
-        result = await this.searchFilesContent(
-          projectEditor.projectRoot,
-          contentPattern,
-          caseSensitive,
-          {
-            filePattern,
-            dateAfter,
-            dateBefore,
-            sizeMin,
-            sizeMax,
-          },
-        );
-      } else {
-        // Search metadata only
-        result = await this.searchFilesMetadata(
-          projectEditor.projectRoot,
-          {
-            filePattern,
-            dateAfter,
-            dateBefore,
-            sizeMin,
-            sizeMax,
-          },
-        );
-      }
+    // Search the project's primary data source
+    const { primaryDsConnection: dsConnection } = projectEditor.getDsConnectionsById();
+    if (!dsConnection) {
+      throw new Error('The project has no data source to search');
+    }
+    if (!dsConnection.hasCapability('list')) {
+      throw new Error(`Data source ${dsConnection.name} does not allow listing its files`);
+    }
+    if (contentPattern && !dsConnection.hasCapability('read')) {
+      throw new Error(`Data source ${dsConnection.name} does not allow reading its files`);
+    }
 
-      const { files, errorMessage } = result;
+    try {
+      const { files, errorMessage } = await this.searchFiles(dsConnection, {
+        contentPattern,
+        caseSensitive,
+        filePattern,
+        dateAfter,
+        dateBefore,
+        sizeMin,
+        sizeMax,
+      });
+
       const searchCriteria = [
         contentPattern && `content pattern "${contentPattern}"`,
         contentPattern && `${caseSensitive ? 'case-sensitive' : 'case-insensitive'}`,
@@ -253,56 +252,94 @@ ${files.length > 0 ? `\n<files>\n${files.join('\n')}\n</files>` : ''}`;
     }
   }
 
-  // Helper methods would be implemented here or imported from a utility module
   /**
-   * Searches file contents using a regex pattern.
-   * Applies additional filters based on file metadata.
+   * Lists every file of the data source through its resource accessor and keeps those that match
+   * the criteria. With a content pattern, each remaining text file is loaded and searched line by
+   * line.
    *
-   * @param projectRoot - Root directory to search in
-   * @param pattern - Regex pattern to search for
-   * @param caseSensitive - Whether to match case
-   * @param options - Additional search filters
-   * @returns Promise resolving to matched files and any errors
+   * @param dsConnection - Data source to search
+   * @param criteria - Search criteria
+   * @returns Matching file paths, and the files that could not be read
    * @private
    */
-  private async searchFilesContent(
-    projectRoot: string,
-    pattern: string,
-    caseSensitive: boolean,
-    options: {
-      filePattern?: string;
-      dateAfter?: string;
-      dateBefore?: string;
-      sizeMin?: number;
-      sizeMax?: number;
-    },
+  private async searchFiles(
+    dsConnection: DataSourceConnection,
+    criteria: SearchProjectInput,
   ): Promise<{ files: string[]; errorMessage?: string }> {
-    // Implementation would go here
-    // This is just a placeholder
-    return { files: [] };
-  }
+    const accessor = await dsConnection.getResourceAccessor();
+    const nameRegex = criteria.filePattern ? globToRegex(criteria.filePattern) : undefined;
+    const contentRegex = criteria.contentPattern
+      ? new RegExp(criteria.contentPattern, criteria.caseSensitive ? '' : 'i')
+      : undefined;
+    const after = criteria.dateAfter ? new Date(criteria.dateAfter) : undefined;
+    const before = criteria.dateBefore ? new Date(criteria.dateBefore) : undefined;
 
-  /**
-   * Searches files based on metadata criteria only.
-   * Used when no content pattern is provided.
-   *
-   * @param projectRoot - Root directory to search in
-   * @param options - Search filters (pattern, dates, size)
-   * @returns Promise resolving to matched files and any errors
-   * @private
-   */
-  private async searchFilesMetadata(
-    projectRoot: string,
-    options: {
-      filePattern?: string;
-      dateAfter?: string;
-      dateBefore?: string;
-      sizeMin?: number;
-      sizeMax?: number;
-    },
-  ): Promise<{ files: string[]; errorMessage?: string }> {
-    // Implementation would go here
-    // This is just a placeholder
-    return { files: [] };
+    const files: string[] = [];
+    const unreadable: string[] = [];
+    for (const resource of await listAllResources(accessor)) {
+      if (resource.type === 'directory' || resource.extraType === 'directory') continue;
+      const path = resource.uri.replace(/^file:\.\//, '');
+      const modified = new Date(resource.lastModified);
+      if (nameRegex && !nameRegex.test(path)) continue;
+      if (after && modified <= after) continue;
+      if (before && modified >= before) continue;
+      if (criteria.sizeMin !== undefined && (resource.size ?? 0) <= criteria.sizeMin) continue;
+      if (criteria.sizeMax !== undefined && (resource.size ?? 0) >= criteria.sizeMax) continue;
+
+      if (contentRegex) {
+        try {
+          const { content } = await accessor.loadResource(
+            dsConnection.getUriForResource(resource.uri),
+          );
+          if (typeof content !== 'string') continue; // binary files have no lines to search
+          if (!content.split('\n').some((line) => contentRegex.test(line))) continue;
+        } catch {
+          unreadable.push(path);
+          continue;
+        }
+      }
+      files.push(path);
+    }
+
+    return {
+      files,
+      errorMessage: unreadable.length > 0
+        ? `Could not read ${unreadable.length} file(s): ${unreadable.join(', ')}`
+        : undefined,
+    };
   }
+}
+
+/** How deep listAllResources descends; deeper files are not searched */
+const MAX_DEPTH = 32;
+
+/** Every resource of the data source, following the accessor's pagination */
+async function listAllResources(accessor: ResourceAccessor): Promise<ResourceMetadata[]> {
+  const resources: ResourceMetadata[] = [];
+  let pageToken: string | undefined;
+  do {
+    const result = await accessor.listResources({ depth: MAX_DEPTH, pageSize: 500, pageToken });
+    resources.push(...result.resources);
+    const next = result.nextPageToken ?? result.pagination?.nextPageToken;
+    pageToken = result.resources.length > 0 && next !== pageToken ? next : undefined;
+  } while (pageToken);
+  return resources;
+}
+
+/**
+ * Turns the tool's file patterns (globs separated by `|`) into one regular expression, matched
+ * against the whole path. `*` and `?` stay within a path segment; `**\/` at the start matches any
+ * number of directories (also none), elsewhere one or more, as the input schema describes.
+ */
+function globToRegex(patterns: string): RegExp {
+  const toRegex = (glob: string) =>
+    glob.split(/(\*\*\/|\*|\?)/).map((part, index) => {
+      if (part === '**/') {
+        return index === 1 && glob.startsWith('**/') ? '(?:[^/]+/)*' : '(?:[^/]+/)+';
+      }
+      if (part === '*') return '[^/]*';
+      if (part === '?') return '[^/]';
+      return part.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }).join('');
+  return new RegExp(`^(?:${patterns.split('|').map(toRegex).join('|')})$`);
 }

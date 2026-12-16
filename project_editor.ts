@@ -1,196 +1,100 @@
-import type { IConversationInteraction } from './interaction.ts';
-import type { FileMetadata } from './types.ts';
 import type { DataSourceConnection } from './data_source.ts';
 
 /**
- * Project management module for the BB Tools Framework.
- * Provides interfaces and types for managing project files, tracking changes,
- * and maintaining project state.
+ * Project module for the BB Tools Framework.
+ * Provides the plugin-facing part of BB's project editor: which project and workspace a tool runs
+ * in, and the project's data sources.
+ *
+ * A tool reaches project content through data sources, not through file paths: find a connection
+ * here, then read, write and list its resources with the connection's resource accessor (see
+ * {@link DataSourceConnection}).
+ *
+ * BB's project editor has many more members (the user context, the orchestrator, change tracking,
+ * collaboration resources). Plugins should not rely on them: they are internal and change without
+ * notice.
  *
  * KEEP IN SYNC with bb-saas: mirrors `api/src/editor/projectEditor.ts` as seen by tools. When that
- * changes, update this file and publish a new version; see docs/keeping-in-sync.md (which lists
- * known drift).
+ * changes, update this file and `testing.ts` and publish a new version; see docs/keeping-in-sync.md.
  *
  * @module
  */
 
 /**
- * Core interface representing the project editing capabilities needed by tools.
- * Provides methods for managing project files, tracking changes, and maintaining
- * project state. Implementations handle the actual file system operations.
+ * What a tool may use of the project it runs in: its identifiers and its data sources.
  *
- * @example
+ * @example Read a file from the primary data source
  * ```ts
- * class FileSystemProjectEditor implements IProjectEditor {
- *   constructor(public projectId: string, public projectRoot: string) {
- *     this.changedFiles = new Set();
- *     this.changeContents = new Map();
+ * async function readFile(projectEditor: IProjectEditor, path: string): Promise<string> {
+ *   const { primaryDsConnection } = projectEditor.getDsConnectionsById();
+ *   if (!primaryDsConnection?.hasCapability('read')) {
+ *     throw new Error('The project has no readable primary data source');
  *   }
- *
- *   async logAndCommitChanges(interaction, files, contents) {
- *     // Implementation
- *   }
- *
- *   // ... other method implementations
+ *   const accessor = await primaryDsConnection.getResourceAccessor();
+ *   const { content } = await accessor.loadResource(primaryDsConnection.getUriForResource(path));
+ *   return typeof content === 'string' ? content : new TextDecoder().decode(content);
  * }
  * ```
  */
 export interface IProjectEditor {
   /**
    * Unique identifier for the project.
-   * Used to distinguish between different projects in multi-project environments.
    *
    * @example
    * ```ts
-   * const editor = new ProjectEditor('proj-123', '/path/to/project');
-   * console.log(`Working on project: ${editor.projectId}`);
+   * console.log(`Working on project: ${projectEditor.projectId}`);
    * ```
    */
-  projectId: string;
+  readonly projectId: string;
 
   /**
-   * Root directory path of the project.
-   * All project file paths are relative to this directory.
+   * Identifier of the workspace the project belongs to.
    *
    * @example
    * ```ts
-   * const editor = new ProjectEditor('proj-123', '/path/to/project');
-   * const configPath = path.join(editor.projectRoot, 'src/config.ts');
+   * console.log(`Workspace: ${projectEditor.workspaceId}`);
    * ```
    */
-  projectRoot: string;
+  readonly workspaceId: string;
 
   /**
-   * Set of files that have been modified during the current session.
-   * Tracks which files need to be committed or processed.
+   * All of the project's data source connections, enabled or not. Check `enabled` (and
+   * `hasCapability`) before using one.
    *
    * @example
    * ```ts
-   * if (editor.changedFiles.has('src/config.ts')) {
-   *   console.log('Config file has been modified');
-   * }
-   * ```
-   */
-  changedFiles: Set<string>;
-
-  /**
-   * Map of file paths to their modified contents.
-   * Stores pending changes before they are committed.
-   *
-   * @example
-   * ```ts
-   * const newContent = editor.changeContents.get('src/config.ts');
-   * if (newContent) {
-   *   console.log('Pending changes:', newContent);
-   * }
-   * ```
-   */
-  changeContents: Map<string, string>;
-
-  /**
-   * Log changes to files and commit them to the project history.
-   * Records file modifications and updates the project state.
-   *
-   * @param interaction - The conversation interaction context
-   * @param files - Array of file paths that were modified
-   * @param contents - Array of file contents or change descriptions
-   *
-   * @example
-   * ```ts
-   * await editor.logAndCommitChanges(
-   *   interaction,
-   *   ['src/config.ts'],
-   *   ['Updated debug settings']
+   * const filesystems = projectEditor.dsConnections.filter(
+   *   (ds) => ds.enabled && ds.providerType === 'filesystem',
    * );
    * ```
    */
-  /**
-   * @param interaction The conversation interaction context
-   * @param files Array of file paths that were modified
-   * @param contents Array of file contents or change descriptions
-   */
-  logAndCommitChanges(
-    interaction: IConversationInteraction,
-    files: string[],
-    contents: string[],
-  ): Promise<void>;
+  readonly dsConnections: ReadonlyArray<DataSourceConnection>;
 
   /**
-   * Prepare files to be added to the conversation.
-   * Gathers metadata and validates files before addition.
+   * Find the data source connection a resource URI belongs to, from the URI's prefix: its first
+   * three `+`-separated parts (access method, provider type and data source name).
    *
-   * @param fileNames - Array of file paths to prepare
-   * @returns Promise resolving to array of prepared files with metadata
+   * @param uriPrefix The URI prefix, such as `bb+filesystem+project-files` for
+   *   `bb+filesystem+project-files+file:./src/a.ts`
+   * @returns The connection, or undefined when no connection has that prefix
    *
    * @example
    * ```ts
-   * const files = await editor.prepareFilesForConversation([
-   *   'src/config.ts',
-   *   'src/types.ts'
-   * ]);
-   * console.log(`Prepared ${files.length} files`);
+   * const uri = 'bb+filesystem+project-files+file:./src/a.ts';
+   * const ds = projectEditor.getDsConnectionForPrefix(uri.split('+').slice(0, 3).join('+'));
    * ```
    */
-  /**
-   * @param fileNames Array of file paths to prepare
-   * @returns Array of prepared files with metadata
-   */
-  prepareFilesForConversation(
-    fileNames: string[],
-  ): Promise<
-    Array<{
-      fileName: string;
-      metadata: Omit<FileMetadata, 'path'>;
-    }>
-  >;
+  getDsConnectionForPrefix(uriPrefix: string): DataSourceConnection | undefined;
 
   /**
-   * Resolves a file path relative to the project root.
-   * Ensures paths are properly formatted and within project bounds.
+   * Resolves data source identifiers (IDs or names) to enabled DataSourceConnection objects.
+   * Supports the special identifier 'all' for every enabled connection. This is the usual way for a
+   * tool to turn a `dataSources` input into connections.
    *
-   * @param filePath - Path to resolve (relative or absolute)
-   * @returns Promise resolving to normalized project-relative path
-   *
-   * @example
-   * ```ts
-   * const resolved = await editor.resolveProjectFilePath('../config.ts');
-   * console.log('Resolved path:', resolved);
-   * ```
-   */
-  resolveProjectFilePath(
-    filePath: string,
-  ): Promise<string>;
-
-  /**
-   * Checks if a path is within the project directory.
-   * Security measure to prevent access to files outside project.
-   *
-   * @param filePath - Path to check (relative or absolute)
-   * @returns Promise resolving to true if path is within project
-   *
-   * @example
-   * ```ts
-   * if (await editor.isPathWithinProject('src/config.ts')) {
-   *   console.log('Path is safe to use');
-   * }
-   * ```
-   */
-  isPathWithinProject(
-    filePath: string,
-  ): Promise<boolean>;
-
-  /**
-   * Resolves data source identifiers (IDs or names) to DataSourceConnection objects.
-   * Supports special 'all' identifier to get all enabled connections.
-   *
-   * This is the canonical method for resolving data sources.
-   * Tools should use this instead of directly accessing project data.
-   *
-   * @param dataSourceIds - Array of data source IDs or names, or ['all'] for all enabled sources
+   * @param dataSourceIds Data source IDs or names, or ['all']; omit it for the primary data source
    * @returns Object containing:
-   *   - primaryDsConnection: The primary data source (may be from the resolved list or undefined)
-   *   - dsConnections: Array of resolved DataSourceConnection objects
-   *   - notFound: Array of IDs/names that could not be resolved
+   *   - primaryDsConnection: The primary data source if it was resolved, else the first resolved one
+   *   - dsConnections: The resolved connections
+   *   - notFound: IDs/names that could not be resolved
    *
    * @example Get specific data sources
    * ```ts
@@ -203,15 +107,9 @@ export interface IProjectEditor {
    * }
    * ```
    *
-   * @example Get all enabled data sources
+   * @example Get the primary data source (omit the parameter)
    * ```ts
-   * const { dsConnections } = projectEditor.getDsConnectionsById(['all']);
-   * console.log(`Found ${dsConnections.length} enabled data sources`);
-   * ```
-   *
-   * @example Get primary data source (omit parameter)
-   * ```ts
-   * const { primaryDsConnection, dsConnections } = projectEditor.getDsConnectionsById();
+   * const { primaryDsConnection } = projectEditor.getDsConnectionsById();
    * if (primaryDsConnection) {
    *   console.log(`Primary: ${primaryDsConnection.name}`);
    * }

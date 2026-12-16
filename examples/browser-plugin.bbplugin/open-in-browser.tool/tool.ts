@@ -34,6 +34,7 @@ import LLMTool, {
   type LLMToolRunResult,
 } from 'jsr:@beyondbetter/tools';
 import open, { apps } from 'npm:open@10.2.0';
+import { isAbsolute, relative, resolve, SEPARATOR, toFileUrl } from '@std/path';
 
 import {
   formatLogEntryToolResult as formatLogEntryToolResultBrowser,
@@ -198,22 +199,35 @@ export default class LLMToolOpenInBrowser extends LLMTool {
 
   /**
    * Resolves a local file path to a file:// URL.
-   * Validates path is within project and exists.
+   * The path is relative to the project's filesystem data source (the primary one if it is a
+   * filesystem, else the first enabled filesystem data source), which must allow reading it.
    *
    * @param projectEditor - Project editor instance
    * @param path - Local file path to resolve
    * @returns Promise resolving to file:// URL
-   * @throws Error if path is invalid or file doesn't exist
+   * @throws Error if there is no such data source, or the path is outside it or doesn't exist
    * @private
    */
   private async resolveLocalPath(projectEditor: IProjectEditor, path: string): Promise<string> {
-    // Check if path is within project
-    if (!(await projectEditor.isPathWithinProject(path))) {
-      throw new Error(`Path ${path} is outside project root`);
+    const { primaryDsConnection } = projectEditor.getDsConnectionsById();
+    const dsConnection = primaryDsConnection?.providerType === 'filesystem'
+      ? primaryDsConnection
+      : projectEditor.dsConnections.find((ds) => ds.enabled && ds.providerType === 'filesystem');
+    const root = dsConnection?.config.dataSourceRoot;
+    if (!dsConnection || !root) {
+      throw new Error('The project has no local files to open');
+    }
+    if (!dsConnection.hasCapability('read')) {
+      throw new Error(`Data source ${dsConnection.name} does not allow reading its files`);
     }
 
-    // Convert to absolute path and check existence
-    const absolutePath = await projectEditor.resolveProjectFilePath(path);
+    // Check the path is within the data source
+    const absolutePath = resolve(root, path);
+    const rel = relative(resolve(root), absolutePath);
+    if (rel === '..' || rel.startsWith(`..${SEPARATOR}`) || isAbsolute(rel)) {
+      throw new Error(`Path ${path} is outside data source ${dsConnection.name}`);
+    }
+
     try {
       await Deno.stat(absolutePath);
     } catch {
@@ -221,7 +235,7 @@ export default class LLMToolOpenInBrowser extends LLMTool {
     }
 
     // Convert to file:// URL
-    return `file://${absolutePath}`;
+    return toFileUrl(absolutePath).href;
   }
 
   /**
