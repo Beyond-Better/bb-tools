@@ -46,11 +46,23 @@ const FILESYSTEM_CAPABILITIES: DataSourceCapability[] = [
   'execute',
 ];
 
+/**
+ * A data source name as BB puts it in a URI prefix (bb-saas `sanitizeForUri`): lowercased,
+ * whitespace runs turned into `-`, and anything but letters, digits, `_` and `-` removed.
+ */
+function sanitizeNameForUri(name: string): string {
+  return name.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, '');
+}
+
 /** Options for {@link createTestDataSourceConnection} */
 export interface TestDataSourceOptions {
   /** Connection id (default `ds-test-<name>`) */
   id?: string;
-  /** Connection name, used in its URI prefix (default `local`); letters, digits, `-` and `_` */
+  /**
+   * Connection name (default `local`). Its URI prefix uses it as BB does: lowercased, whitespace
+   * turned into `-`, and any character other than letters, digits, `_` and `-` removed, so `My Docs`
+   * gives `bb+filesystem+my-docs`.
+   */
   name?: string;
   /** Whether it is the project's primary data source (default true) */
   isPrimary?: boolean;
@@ -62,8 +74,8 @@ export interface TestDataSourceOptions {
 
 /**
  * A filesystem data source connection for tests, rooted at `root`. URIs look like BB's
- * (`bb+filesystem+<name>+file:./<path>`), and `getDsConnectionForPrefix` finds it by
- * `bb+filesystem+<name>`. Its accessor reads, writes and lists the files under
+ * (`bb+filesystem+<name>+file:./<path>`, with the name lowercased and cleaned as BB does), and
+ * `getDsConnectionForPrefix` finds it by `bb+filesystem+<name>`. Its accessor reads, writes and lists the files under
  * `root`, throws for paths outside it, and refuses operations the connection isn't granted.
  */
 export function createTestDataSourceConnection(
@@ -71,13 +83,15 @@ export function createTestDataSourceConnection(
   options: TestDataSourceOptions = {},
 ): DataSourceConnection {
   const name = options.name ?? 'local';
-  if (!/^[A-Za-z0-9_-]+$/.test(name)) {
-    throw new Error(`Test data source name ${name} must be letters, digits, - and _ only`);
+  if (!sanitizeNameForUri(name)) {
+    throw new Error(
+      `Test data source name ${name} has no letters, digits, - or _ for its URI prefix`,
+    );
   }
   const rootPath = resolve(root);
   const granted = options.capabilities ?? ['read', 'write', 'list'];
   const providerType: DataSourceProviderType = 'filesystem';
-  const uriPrefix = `bb+${providerType}+${name}`;
+  const uriPrefix = `bb+${providerType}+${sanitizeNameForUri(name)}`;
 
   const connection: DataSourceConnection = {
     id: options.id ?? `ds-test-${name}`,
@@ -270,7 +284,8 @@ export function createTestProjectEditor(
     getDsConnectionForPrefix(uriPrefix) {
       // As BB: the connection's own prefix if it has one, else access method, provider and name
       return dsConnections.find((ds) =>
-        (ds.uriPrefix ?? `${ds.accessMethod}+${ds.providerType}+${ds.name}`) === uriPrefix
+        (ds.uriPrefix ?? `${ds.accessMethod}+${ds.providerType}+${sanitizeNameForUri(ds.name)}`) ===
+          uriPrefix
       );
     },
     getDsConnectionsById(dataSourceIds) {

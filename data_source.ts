@@ -202,8 +202,9 @@ export interface DataSourceConnection {
 
   /**
    * A fixed URI prefix for resources in this data source. BB currently leaves it unset and derives
-   * the prefix from `accessMethod`, `providerType` and `name` (`bb+filesystem+project-files`): don't
-   * rely on it. To find the prefix of a resource URI, take its first three `+`-separated parts.
+   * the prefix from `accessMethod`, `providerType` and `name`, with the name lowercased and cleaned
+   * (whitespace turned into `-`, characters other than letters, digits, `_` and `-` removed), so a
+   * data source named `Project Files` has the prefix `bb+filesystem+project-files`: don't rely on it. To find the prefix of a resource URI, take its first three `+`-separated parts.
    */
   readonly uriPrefix?: string;
 

@@ -80,6 +80,30 @@ Deno.test('test data source - getUriForResource', async () => {
   });
 });
 
+Deno.test('test data source - lowercases and cleans its name in the URI prefix, as BB', async () => {
+  const otherRoot = await Deno.makeTempDir();
+  try {
+    const docs = createTestDataSourceConnection(otherRoot, { name: 'Docs', isPrimary: false });
+    const myDocs = createTestDataSourceConnection(otherRoot, {
+      name: 'My Team Docs!',
+      isPrimary: false,
+    });
+    assertEquals(docs.name, 'Docs');
+    assertEquals(docs.getUriForResource('a.md'), 'bb+filesystem+docs+file:./a.md');
+    assertEquals(myDocs.getUriForResource('a.md'), 'bb+filesystem+my-team-docs+file:./a.md');
+    assertThrows(() => docs.getUriForResource('bb+filesystem+Docs+file:./a.md'));
+    assertThrows(() => createTestDataSourceConnection(otherRoot, { name: '!!!' }));
+    await withTestProject((projectEditor) => {
+      assertEquals(projectEditor.getDsConnectionForPrefix('bb+filesystem+docs'), docs);
+      assertEquals(projectEditor.getDsConnectionForPrefix('bb+filesystem+my-team-docs'), myDocs);
+      assertEquals(projectEditor.getDsConnectionForPrefix('bb+filesystem+Docs'), undefined);
+      return Promise.resolve();
+    }, { additionalDsConnections: [docs, myDocs] });
+  } finally {
+    await Deno.remove(otherRoot, { recursive: true });
+  }
+});
+
 Deno.test('test data source - reads, writes and lists files under the root', async () => {
   await withTestProject(async (projectEditor, projectRoot) => {
     const ds = projectEditor.dsConnections[0];
