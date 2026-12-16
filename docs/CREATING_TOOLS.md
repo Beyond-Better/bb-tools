@@ -487,8 +487,13 @@ Details: bb-saas `docs/development/guides/building-plugins.md` (Plugin data sour
 
 ### File Manipulation Tools
 
-- Always validate paths with `isPathWithinProject`
-- Use `ProjectEditor` methods when possible
+- Reach project content through data sources, never through file paths of your own: find the data
+  source with `projectEditor.getDsConnectionsById()` (or `dsConnections`,
+  `getDsConnectionForPrefix()`), check `dsConnection.hasCapability('read' | 'write' | 'list')`,
+  build URIs with `dsConnection.getUriForResource(path)` and use
+  `await dsConnection.getResourceAccessor()` to `loadResource`, `writeResource` and `listResources`
+  (see [tools.md](./tools.md#1-data-source-tools) for what plugins may use)
+- The accessor keeps paths inside the data source and refuses operations it isn't granted
 - Handle file operations carefully
 - Consider impact on project structure
 
@@ -510,8 +515,8 @@ Details: bb-saas `docs/development/guides/building-plugins.md` (Plugin data sour
 
 1. Use structured error types
    ```typescript
-   if (!isPathWithinProject(path)) {
-     throw new Error(`Access denied: ${path} is outside project`);
+   if (!dsConnection.hasCapability('write')) {
+     throw new Error(`Data source ${dsConnection.name} does not allow writing`);
    }
    ```
 

@@ -17,7 +17,7 @@ datasources that can be used with the BB AI assistant.
 - **Base Tool Class**: Standardized LLMTool base class with consistent interfaces
 - **Dual Formatting**: Browser (JSX/Preact) and console (ANSI) output formatting
 - **Type Safety**: Comprehensive TypeScript type definitions
-- **Project & Conversation**: Standardized interfaces for file and conversation management
+- **Project & Data Sources**: Standardized interfaces to find a project's data sources and read, write and list their resources
 - **Input Validation**: Built-in JSON Schema validation
 - **Testing Utilities**: Extensive testing helpers and utilities
 - **Metadata Support**: Plugin and tool metadata with examples
@@ -261,21 +261,34 @@ Base class for all tools:
 
 ### IProjectEditor
 
-Project management interface:
+The project a tool runs in:
 
-- File system access
-- Change tracking
-- Project configuration
-- Resource management
+- `projectId` and `workspaceId`
+- The project's data sources: `dsConnections`, `getDsConnectionsById()`,
+  `getDsConnectionForPrefix()`
+
+### DataSourceConnection and ResourceAccessor
+
+How a tool reaches project content:
+
+- `hasCapability()`: what the data source allows (read, write, list, ...)
+- `getUriForResource()`: the URI of a resource in the data source
+- `getResourceAccessor()`: `loadResource()`, `writeResource()` and `listResources()`
+
+```typescript
+const { primaryDsConnection: ds } = projectEditor.getDsConnectionsById();
+if (ds?.hasCapability('read')) {
+  const accessor = await ds.getResourceAccessor();
+  const { content } = await accessor.loadResource(ds.getUriForResource('README.md'));
+}
+```
 
 ### IConversationInteraction
 
-Conversation management interface:
+The interaction a tool runs in: `getToolUsageStats()`.
 
-- File handling
-- Tool usage tracking
-- Token management
-- Message formatting
+Plugins have no access to BB's user context or orchestrator; see
+[Plugin Framework Reference](./docs/tools.md#what-plugins-may-use) for the full plugin-facing API.
 
 ## Contributing
 

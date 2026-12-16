@@ -66,7 +66,7 @@ Deno.test({
       assertEquals(opensSuccess, []);
       assertEquals(opensError.length, 2);
       assertStringIncludes(opensError[0], 'File nonexistent.html does not exist');
-      assertStringIncludes(opensError[1], 'Path ../outside.html is outside project root');
+      assertStringIncludes(opensError[1], 'Path ../outside.html is outside data source local');
       assertStringIncludes(result.toolResponse, 'Encountered 2 error(s)');
     });
   },
