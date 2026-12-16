@@ -75,8 +75,9 @@ export interface TestDataSourceOptions {
 /**
  * A filesystem data source connection for tests, rooted at `root`. URIs look like BB's
  * (`bb+filesystem+<name>+file:./<path>`, with the name lowercased and cleaned as BB does), and
- * `getDsConnectionForPrefix` finds it by `bb+filesystem+<name>`. Its accessor reads, writes and lists the files under
- * `root`, throws for paths outside it, and refuses operations the connection isn't granted.
+ * `getDsConnectionForPrefix` finds it by `bb+filesystem+<name>`. Its accessor reads, writes and
+ * lists the files under `root`, throws for paths outside it (also through symlinks, which listings
+ * leave out), and refuses operations the connection isn't granted.
  */
 export function createTestDataSourceConnection(
   root: string,
@@ -145,6 +146,37 @@ export function createTestDataSourceConnection(
     return rel;
   };
 
+  /** The root's own location on disk, with symlinks resolved (a temp dir may be under a link) */
+  let rootRealPath: Promise<string> | undefined;
+  /** Whether `absolutePath` (which exists) resolves, symlinks followed, to inside the root */
+  const resolvesWithinRoot = async (absolutePath: string): Promise<boolean> => {
+    rootRealPath ??= Deno.realPath(rootPath);
+    const real = await Deno.realPath(absolutePath).catch(() => undefined);
+    if (real === undefined) return false; // a dangling symlink
+    const rel = relative(await rootRealPath, real);
+    return !(rel === '..' || rel.startsWith(`..${SEPARATOR}`) || isAbsolute(rel));
+  };
+
+  /**
+   * Throws if the root-relative path `rel` leads outside the root through a symlink. Checks the path
+   * itself if it exists, else its deepest existing parent, so a write can't land outside either.
+   */
+  const requireWithinRootOnDisk = async (rel: string): Promise<void> => {
+    let current = join(rootPath, rel);
+    while (true) {
+      const exists = await Deno.lstat(current).then(() => true, () => false);
+      if (exists) {
+        if (!(await resolvesWithinRoot(current))) {
+          throw new Error(`Path ${rel} leads outside the data source root through a symlink`);
+        }
+        return;
+      }
+      const parent = dirname(current);
+      if (parent === current) return;
+      current = parent;
+    }
+  };
+
   const metadataFor = (rel: string, info: Deno.FileInfo, isText = true): ResourceMetadata => ({
     accessMethod: 'bb',
     name: rel === '' ? '' : rel.split(SEPARATOR).pop(),
@@ -167,6 +199,7 @@ export function createTestDataSourceConnection(
     async loadResource(resourceUri, options = {}) {
       requireCapability('read', 'loadResource');
       const rel = relativePathOf(resourceUri);
+      await requireWithinRootOnDisk(rel);
       const absolutePath = join(rootPath, rel);
       const info = await Deno.stat(absolutePath).catch(() => undefined);
       if (!info) throw new Error(`File not found: ${rel}`);
@@ -189,6 +222,7 @@ export function createTestDataSourceConnection(
     async writeResource(resourceUri, content, options = {}): Promise<ResourceWriteResult> {
       requireCapability('write', 'writeResource');
       const rel = relativePathOf(resourceUri);
+      await requireWithinRootOnDisk(rel);
       const absolutePath = join(rootPath, rel);
       const exists = await Deno.stat(absolutePath).then(() => true, () => false);
       if (exists && options.overwrite === false) {
@@ -212,6 +246,7 @@ export function createTestDataSourceConnection(
       requireCapability('list', 'listResources');
       const { path = '', depth = 1, pageSize, pageToken } = options;
       const baseRel = relativePathOf(path || '.');
+      await requireWithinRootOnDisk(baseRel);
       const baseInfo = await Deno.stat(join(rootPath, baseRel)).catch(() => undefined);
       if (!baseInfo) throw new Error(`Directory not found: ${path}`);
       if (!baseInfo.isDirectory) throw new Error(`Path is not a directory: ${path}`);
@@ -225,6 +260,8 @@ export function createTestDataSourceConnection(
         entries.sort((a, b) => a.name.localeCompare(b.name));
         for (const entry of entries) {
           const rel = dirRel ? join(dirRel, entry.name) : entry.name;
+          // Leave out symlinks that lead outside the root, or nowhere
+          if (entry.isSymlink && !(await resolvesWithinRoot(join(rootPath, rel)))) continue;
           const info = await Deno.stat(join(rootPath, rel));
           all.push(metadataFor(rel, info));
           if (info.isDirectory && level < depth) await walk(rel, level + 1);
