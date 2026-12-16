@@ -203,8 +203,10 @@ const mockToolUse: LLMAnswerToolUse = {
   (`additionalDsConnections`).
 - `createTestDataSourceConnection(root, options?)`: a filesystem `DataSourceConnection` rooted at
   `root`, named `local` by default, with URIs like BB's (`bb+filesystem+local+file:./a.txt`). Its
-  resource accessor reads, writes and lists real files under the root, rejects paths outside it, and
-  refuses operations the connection isn't granted (read, write and list by default).
+  resource accessor reads, writes and lists real files under the root, rejects paths outside it
+  (including through a symlink; listings leave such symlinks out), and refuses operations the
+  connection isn't granted (read, write and list by default). The name goes into the URI prefix
+  lowercased and cleaned, as in BB (`Docs` gives `bb+filesystem+docs`).
 
 The examples' `tool.test.ts` files and `plugin_api.test.ts` use them.
 

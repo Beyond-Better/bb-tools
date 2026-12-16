@@ -189,6 +189,66 @@ Deno.test('test data source - rejects paths outside the root, also via .., but n
   });
 });
 
+Deno.test('test data source - rejects paths that leave the root through a symlink', async () => {
+  const outside = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(join(outside, 'secret.txt'), 'secret');
+    await withTestProject(async (projectEditor, projectRoot) => {
+      const ds = projectEditor.dsConnections[0];
+      const accessor = await ds.getResourceAccessor();
+      await Deno.writeTextFile(join(projectRoot, 'a.txt'), 'a');
+      await Deno.mkdir(join(projectRoot, 'sub'));
+      await Deno.writeTextFile(join(projectRoot, 'sub', 'b.txt'), 'b');
+      await Deno.symlink(outside, join(projectRoot, 'out-dir'));
+      await Deno.symlink(join(outside, 'secret.txt'), join(projectRoot, 'out-file.txt'));
+      await Deno.symlink(join(outside, 'missing.txt'), join(projectRoot, 'dangling.txt'));
+      await Deno.symlink(join(projectRoot, 'sub'), join(projectRoot, 'in-dir'));
+      await Deno.symlink(join(projectRoot, 'a.txt'), join(projectRoot, 'in-file.txt'));
+
+      for (
+        const path of ['out-dir/secret.txt', 'out-file.txt', 'out-dir/new.txt', 'dangling.txt']
+      ) {
+        await assertRejects(
+          () => accessor.loadResource(ds.getUriForResource(path)),
+          Error,
+          'through a symlink',
+        );
+        await assertRejects(
+          () => accessor.writeResource!(ds.getUriForResource(path), 'x'),
+          Error,
+          'through a symlink',
+        );
+      }
+      await assertRejects(
+        () =>
+          accessor.writeResource!(ds.getUriForResource('out-dir/deep/new.txt'), 'x', {
+            createMissingDirectories: true,
+          }),
+        Error,
+        'through a symlink',
+      );
+      await assertRejects(() => accessor.listResources({ path: 'out-dir' }), Error, 'symlink');
+      assertEquals(await Deno.readTextFile(join(outside, 'secret.txt')), 'secret');
+      assertFalse(await Deno.stat(join(outside, 'new.txt')).then(() => true, () => false));
+      assertFalse(await Deno.stat(join(outside, 'missing.txt')).then(() => true, () => false));
+      assertFalse(await Deno.stat(join(outside, 'deep')).then(() => true, () => false));
+
+      // Symlinks that stay inside the root work, and listings leave out the ones that don't
+      assertEquals(
+        (await accessor.loadResource(ds.getUriForResource('in-dir/b.txt'))).content,
+        'b',
+      );
+      assertEquals((await accessor.loadResource(ds.getUriForResource('in-file.txt'))).content, 'a');
+      await accessor.writeResource!(ds.getUriForResource('in-dir/c.txt'), 'c');
+      assertEquals(await Deno.readTextFile(join(projectRoot, 'sub', 'c.txt')), 'c');
+      const names = (await accessor.listResources()).resources.map((r) => r.name);
+      assertEquals(names, ['', 'a.txt', 'in-dir', 'in-file.txt', 'sub']);
+    });
+  } finally {
+    await Deno.remove(outside, { recursive: true });
+  }
+});
+
 Deno.test('test data source - refuses operations it is not granted', async () => {
   await withTestProject(async (projectEditor) => {
     const ds = projectEditor.dsConnections[0];
