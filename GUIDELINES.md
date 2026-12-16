@@ -23,7 +23,7 @@ bb-tools (@beyondbetter/tools) is the core framework/library for building plugin
 - Provide robust base classes (LLMTool) for tool creation
 - Define standardized plugin structure (.bbplugin format with manifest.json)
 - Support both tool and datasource components within plugins
-- Define standardized interfaces (IProjectEditor, IConversationInteraction)
+- Define standardized interfaces (IProjectEditor, IConversationInteraction, DataSourceConnection, ResourceAccessor)
 - Supply formatting utilities for browser (JSX/Preact) and console (ANSI)
 - Maintain comprehensive type definitions
 - Demonstrate best practices through working examples
@@ -69,8 +69,11 @@ mod.ts              # Main module exports
 llm_tool.ts         # LLMTool base class implementation
 llm_tool_tags.tsx   # Browser/console formatting utilities (JSX)
 types.ts            # Core type definitions
-project_editor.ts   # IProjectEditor interface and types
-conversation.ts     # IConversationInteraction interface
+project_editor.ts   # IProjectEditor interface (project ids and data sources)
+interaction.ts      # IConversationInteraction interface
+data_source.ts      # DataSourceConnection interface and types
+resource_accessor.ts # ResourceAccessor (read, write, list) and resource types
+testing.ts          # Test project editor and filesystem data source (@beyondbetter/tools/testing)
 message.ts          # Message formatting utilities
 ```
 
@@ -179,8 +182,9 @@ LICENSE             # MIT License
 ### Testing Standards
 
 **Framework Core**: 
-- No tests currently exist for the framework itself
-- Framework reliability demonstrated through example tools
+- `testing.test.ts` tests the test project editor and its filesystem data source
+- `plugin_api.test.ts` runs a plugin tool that finds a data source and reads, writes and lists through it
+- Framework reliability is also demonstrated through example tools
 
 **Example Tools**: 
 - Each example tool MUST include comprehensive tests
@@ -290,18 +294,22 @@ See [Plugin Manifest Schema](#plugin-manifest-schema) for complete specification
 
 When creating or working with tools, understand these common patterns:
 
-**1. File System Tools**
-- Tools that interact with project files
-- MUST validate paths with `isPathWithinProject` utility
-- Should use `ProjectEditor` methods for file operations
-- Need careful error handling for file operations
+**1. Data Source Tools**
+- Tools that read or change project content (files, pages, documents)
+- MUST reach content through a data source's resource accessor, never through file paths of their own
+- Find the data source with `projectEditor.getDsConnectionsById()`, `dsConnections` or `getDsConnectionForPrefix()`
+- Check `dsConnection.hasCapability(...)` before reading, writing or listing
+- Need careful error handling for resource operations
 - Consider impact on project structure
 
 Example pattern:
 ```typescript
-if (!isPathWithinProject(projectEditor.projectRoot, filePath)) {
-  throw new Error(`Access denied: ${filePath} is outside project`);
+const { primaryDsConnection: ds } = projectEditor.getDsConnectionsById();
+if (!ds?.hasCapability('write')) {
+  throw new Error('The project has no data source that allows writing');
 }
+const accessor = await ds.getResourceAccessor();
+await accessor.writeResource?.(ds.getUriForResource(filePath), content);
 ```
 
 **2. Data Processing Tools**
@@ -394,8 +402,10 @@ When working with framework code, understand these key utilities:
 - `regex`: Regular expression formatting
 
 **3. Core Interfaces**
-- `IProjectEditor`: File operations, project context, path validation
-- `IConversationInteraction`: Conversation management, file handling
+- `IProjectEditor`: Project and workspace ids, the project's data sources
+- `DataSourceConnection`: `hasCapability`, `getUriForResource`, `getResourceAccessor`
+- `ResourceAccessor`: `loadResource`, `writeResource`, `listResources`
+- `IConversationInteraction`: Tool usage statistics (`getToolUsageStats`)
 - `LLMToolInputSchema`: JSON Schema for input validation
 - `LLMToolRunResult`: Standardized tool output structure
 - `LLMToolFeatures`: Tool capability declarations
@@ -562,8 +572,9 @@ The manifest.json schema is defined in `docs/plugin-manifest-schema.json`. Key r
 - **LLMTool**: Base class providing common functionality
 - **Tool Components**: Individual .tool directories within plugin
 - **Datasource Components**: Individual .datasource directories (future support)
-- **IProjectEditor**: Interface for file/project operations (consumed by tools)
-- **IConversationInteraction**: Interface for conversation context (consumed by tools)
+- **IProjectEditor**: The project's ids and data sources (consumed by tools)
+- **DataSourceConnection / ResourceAccessor**: Read, write and list project content (consumed by tools)
+- **IConversationInteraction**: The interaction a tool runs in; only tool usage statistics (consumed by tools)
 - **Formatters**: Dual formatting for browser UI and console output
 - **Tool Metadata**: info.json provides tool information to BB
 
@@ -654,13 +665,13 @@ return LLMTool.TOOL_TAGS_BROWSER.content.text(text);
 const tool = new MyTool();
 await tool.runTool(realInteraction, toolUse, realEditor);
 
-// ✅ Correct - mocking interfaces
-const mockInteraction = {
-  projectEditor: mockEditor,
-  conversationLogger: mockLogger,
-  // ... other required properties
+// ✅ Correct - mock interaction, test project editor
+const mockInteraction: IConversationInteraction = {
+  getToolUsageStats: () => mockStats,
 };
-await tool.runTool(mockInteraction, toolUse, mockEditor);
+await withTestProject(async (projectEditor) => {
+  await tool.runTool(mockInteraction, toolUse, projectEditor);
+});
 ```
 
 **Pitfall**: Not using test utilities
@@ -759,11 +770,9 @@ Deno.test({
 
 **Mock Objects Pattern:**
 ```typescript
-// Mock conversation interaction
+// Mock conversation interaction: tools may only use getToolUsageStats
 const mockInteraction: IConversationInteraction = {
-  getFileMetadata: () => mockMetadata,
-  readProjectFileContent: async () => mockContent,
-  // ... other required methods
+  getToolUsageStats: () => mockStats,
 };
 
 // Mock tool use
@@ -824,19 +833,14 @@ Each example tool must test:
 
 ### Test Utilities
 
-**withTestProject**: Helper for temporary project setup
+**withTestProject** (`@beyondbetter/tools/testing`): runs a test with a project editor whose
+primary data source is a filesystem data source rooted in a temporary directory, removed afterwards.
+See `docs/TESTING.md` for its options and `createTestDataSourceConnection`.
 ```typescript
-export async function withTestProject(
-  fn: (projectEditor: IProjectEditor) => Promise<void>,
-) {
-  const tempDir = await Deno.makeTempDir();
-  try {
-    const projectEditor = createTestProjectEditor(tempDir);
-    await fn(projectEditor);
-  } finally {
-    await Deno.remove(tempDir, { recursive: true });
-  }
-}
+await withTestProject(async (projectEditor, projectRoot) => {
+  await Deno.writeTextFile(`${projectRoot}/a.txt`, 'hello');
+  // run the tool with projectEditor
+}, { dataSource: { capabilities: ['read', 'list'] } });
 ```
 
 ### Formatter Testing Pattern

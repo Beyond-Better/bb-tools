@@ -82,32 +82,56 @@ interface LLMToolRunResult {
 
 ## Tool Types
 
-### 1. File System Tools
+### 1. Data Source Tools
 
-Tools that interact with the project's file system:
+Tools that read or change project content. Project content lives in the project's data sources (a
+directory, BB Files, Notion, Google Drive, ...); tools reach it through the data source's resource
+accessor, never through file paths of their own:
 
-- Must validate paths with `isPathWithinProject`
-- Should use `ProjectEditor` methods
-- Need to handle file operations carefully
-- Consider impact on project structure
+- Find the data source with `projectEditor.getDsConnectionsById(ids)` (the primary one when `ids` is
+  omitted), `projectEditor.dsConnections` or `projectEditor.getDsConnectionForPrefix(uriPrefix)`
+- Check what it allows with `dsConnection.hasCapability('read' | 'write' | 'list' | ...)`
+- Build resource URIs with `dsConnection.getUriForResource(path)`; it throws for a URI of another
+  data source
+- Read, write and list with `await dsConnection.getResourceAccessor()`: `loadResource`,
+  `writeResource` (absent on data sources that can't be written) and `listResources`. These check
+  the capability too and throw when it isn't granted, and keep paths inside the data source
 
 Example:
 
 ```typescript
-class FileSystemTool extends LLMTool {
+class FileReaderTool extends LLMTool {
   async runTool(
     interaction: IConversationInteraction,
     toolUse: LLMAnswerToolUse,
     projectEditor: IProjectEditor,
   ): Promise<LLMToolRunResult> {
-    const { filePath } = toolUse.toolInput;
-    if (!isPathWithinProject(projectEditor.projectRoot, filePath)) {
-      throw new Error('Invalid path');
+    const { path } = toolUse.toolInput as { path: string };
+    const { primaryDsConnection: ds } = projectEditor.getDsConnectionsById();
+    if (!ds?.hasCapability('read')) {
+      throw new Error('The project has no readable data source');
     }
-    // Perform file operations
+    const accessor = await ds.getResourceAccessor();
+    const { content } = await accessor.loadResource(ds.getUriForResource(path));
+    const text = typeof content === 'string' ? content : new TextDecoder().decode(content);
+    return { toolResults: text, toolResponse: `Read ${path}`, bbResponse: `BB read ${path}` };
   }
 }
 ```
+
+#### What plugins may use
+
+The plugin-facing API is deliberately small; BB's own classes have many more members, which are
+internal and change without notice. Plugins may rely on:
+
+| Type                       | Members                                                                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IProjectEditor`           | `projectId`, `workspaceId`, `dsConnections`, `getDsConnectionForPrefix()`, `getDsConnectionsById()`                                                                              |
+| `DataSourceConnection`     | `id`, `name`, `customDescription`, `providerType`, `accessMethod`, `capabilities`, `config`, `enabled`, `isPrimary`, `uriPrefix`, `uriTemplate`, `hasCapability()`, `getUriForResource()`, `getResourceAccessor()` |
+| `ResourceAccessor`         | `accessMethod`, `loadResource()`, `writeResource()` (optional), `listResources()`                                                                                                |
+| `IConversationInteraction` | `getToolUsageStats()`                                                                                                                                                            |
+
+There is no user context and no orchestrator for plugins.
 
 ### 2. Data Processing Tools
 

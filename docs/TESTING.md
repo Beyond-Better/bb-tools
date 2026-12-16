@@ -169,11 +169,14 @@ Deno.test({
 ### Mock Objects
 
 ```typescript
-// Mock conversation interaction
+// Mock conversation interaction: tools may only use getToolUsageStats
 const mockInteraction: IConversationInteraction = {
-  getFileMetadata: () => mockMetadata,
-  readProjectFileContent: async () => mockContent,
-  // ... other required methods
+  getToolUsageStats: () => ({
+    toolCounts: new Map(),
+    toolResults: new Map(),
+    lastToolUse: '',
+    lastToolSuccess: true,
+  }),
 };
 
 // Mock tool use
@@ -189,19 +192,34 @@ const mockToolUse: LLMAnswerToolUse = {
 
 ### Test Project Setup
 
-`@beyondbetter/tools/testing` (`testing.ts`) exports `withTestProject`, which runs a test with a
-project editor rooted in a temporary directory and removes it afterwards, and
-`createTestProjectEditor(projectRoot)`, the editor it uses: `IProjectEditor` on the real file
-system, rejecting paths outside the root. The examples' `tool.test.ts` files use it.
+`@beyondbetter/tools/testing` (`testing.ts`) exports:
+
+- `withTestProject(fn, options?)`: runs `fn(projectEditor, projectRoot)` with a project editor whose
+  primary data source is a filesystem data source rooted in a new temporary directory, and removes
+  the directory afterwards.
+- `createTestProjectEditor(projectRoot, options?)`: the editor it uses (`IProjectEditor`, project
+  `test-project` in workspace `test-workspace`). Options set the ids, the primary data source's
+  name and granted capabilities (`dataSource: { capabilities: ['read'] }`), and more connections
+  (`additionalDsConnections`).
+- `createTestDataSourceConnection(root, options?)`: a filesystem `DataSourceConnection` rooted at
+  `root`, named `local` by default, with URIs like BB's (`bb+filesystem+local+file:./a.txt`). Its
+  resource accessor reads, writes and lists real files under the root, rejects paths outside it, and
+  refuses operations the connection isn't granted (read, write and list by default).
+
+The examples' `tool.test.ts` files and `plugin_api.test.ts` use them.
 
 ```typescript
 import { withTestProject } from '@beyondbetter/tools/testing';
 
-await withTestProject(async (projectEditor) => {
-  const path = await projectEditor.resolveProjectFilePath('test.html');
-  await Deno.writeTextFile(path, '<html>Test</html>');
+await withTestProject(async (projectEditor, projectRoot) => {
+  await Deno.writeTextFile(`${projectRoot}/test.html`, '<html>Test</html>');
   // run the tool with projectEditor
 });
+
+// A read-only data source
+await withTestProject(async (projectEditor) => {
+  // ...
+}, { dataSource: { capabilities: ['read', 'list'] } });
 ```
 
 ## Testing Best Practices

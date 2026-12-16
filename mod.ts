@@ -38,8 +38,10 @@
  * ## Core Components
  *
  * - {@link LLMTool} - Base class for all tools
- * - {@link IProjectEditor} - Project management interface
- * - {@link IConversationInteraction} - Conversation management interface
+ * - {@link IProjectEditor} - The project's identifiers and data sources
+ * - {@link IConversationInteraction} - What a tool may use of the interaction
+ * - {@link DataSourceConnection} and {@link ResourceAccessor} - Find a data source, then read,
+ *   write and list its resources
  *
  * ## Types and Interfaces
  *
@@ -72,6 +74,21 @@ export type {
   DataSourceConnection,
   DataSourceProviderType,
 } from './data_source.ts';
+
+// Resource access types (read, write and list a data source's resources)
+export type {
+  PaginationInfo,
+  ResourceAccessor,
+  ResourceContentType,
+  ResourceListOptions,
+  ResourceListResult,
+  ResourceLoadOptions,
+  ResourceLoadResult,
+  ResourceMetadata,
+  ResourceType,
+  ResourceWriteOptions,
+  ResourceWriteResult,
+} from './resource_accessor.ts';
 
 // Message types
 export type {

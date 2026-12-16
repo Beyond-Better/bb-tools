@@ -1,20 +1,29 @@
+import type { ResourceAccessor } from './resource_accessor.ts';
+
 /**
  * Data source types and interfaces for the BB Tools Framework.
- * Provides minimal type definitions for data source connections as seen by tools.
+ * Provides the plugin-facing part of BB's data source connections.
  *
- * Note: These are simplified versions of the full BB implementation types.
- * They expose only what tools need to work with data sources.
+ * A data source connection is one configured data source of a project (a directory, a Notion
+ * workspace, a Google Drive, ...). A tool finds one through the project editor
+ * (`projectEditor.dsConnections`, `getDsConnectionsById`, `getDsConnectionForPrefix`), checks what it
+ * may do with `hasCapability`, builds resource URIs with `getUriForResource` and reads, writes and
+ * lists resources through `getResourceAccessor()`.
  *
- * KEEP IN SYNC with bb-saas: mirrors `api/src/dataSources/dataSourceConnection.ts` and
+ * BB's connections have more members (the user context, auth, provider internals); plugins should
+ * not rely on them.
+ *
+ * KEEP IN SYNC with bb-saas: mirrors `api/src/dataSources/interfaces/dataSourceConnection.ts` and
  * `shared/src/types/dataSource.types.ts` as seen by tools. When those change, update this file and
- * publish a new version; see docs/keeping-in-sync.md (which lists known drift).
+ * publish a new version; see docs/keeping-in-sync.md.
  *
  * @module
  */
 
 /**
  * Data source provider types supported by BB.
- * Identifies the underlying provider technology.
+ * Identifies the underlying provider technology; other strings name providers added later
+ * (including MCP server types).
  *
  * @example
  * ```ts
@@ -23,11 +32,13 @@
  */
 export type DataSourceProviderType =
   | 'filesystem'
-  | 'google'
+  | 'contentstore'
+  | 'database'
   | 'notion'
-  | 'supabase'
+  | 'google'
   | 'mcp'
-  | 'unknown';
+  // deno-lint-ignore ban-types
+  | (string & {});
 
 /**
  * Data source access methods.
@@ -41,8 +52,8 @@ export type DataSourceProviderType =
 export type DataSourceAccessMethod = 'bb' | 'mcp';
 
 /**
- * Capabilities that a data source may support.
- * Tools can check these to determine what operations are available.
+ * Operations a data source may support or allow.
+ * Check one with `dsConnection.hasCapability(capability)` before using it.
  *
  * @example
  * ```ts
@@ -55,37 +66,36 @@ export type DataSourceCapability =
   | 'list'
   | 'search'
   | 'move'
-  | 'delete';
+  | 'delete'
+  | 'edit'
+  | 'execute'
+  | 'listen';
 
 /**
  * Data source configuration.
- * Provider-specific settings (simplified for tool access).
+ * Provider-specific settings; only the filesystem root is described here.
  *
  * @example
  * ```ts
- * const config: DataSourceConfig = {
- *   dataSourceRoot: '/path/to/project'
- * };
+ * const root = dsConnection.config.dataSourceRoot; // filesystem data sources only
  * ```
  */
 export interface DataSourceConfig {
-  dataSourceRoot?: string; // For filesystem type
-  [key: string]: unknown; // Provider-specific settings
+  /** Root directory of a filesystem data source */
+  dataSourceRoot?: string;
 }
 
 /**
  * Data source connection interface.
- * Represents a configured data source instance as seen by tools.
- *
- * This is a minimal interface exposing only what tools need.
- * The full implementation in BB has additional methods and properties.
+ * Represents a configured data source of the project, as seen by tools.
  *
  * @example
  * ```ts
- * function checkDataSource(ds: DataSourceConnection) {
- *   console.log(`${ds.name} (${ds.providerType})`);
- *   console.log(`Can write: ${ds.capabilities.includes('write')}`);
- *   console.log(`Read-only: ${ds.readonly}`);
+ * async function readme(ds: DataSourceConnection): Promise<string | undefined> {
+ *   if (!ds.enabled || !ds.hasCapability('read')) return undefined;
+ *   const accessor = await ds.getResourceAccessor();
+ *   const { content } = await accessor.loadResource(ds.getUriForResource('README.md'));
+ *   return typeof content === 'string' ? content : new TextDecoder().decode(content);
  * }
  * ```
  */
@@ -108,7 +118,7 @@ export interface DataSourceConnection {
    * const name = dsConnection.name; // 'project-files'
    * ```
    */
-  name: string;
+  readonly name: string;
 
   /**
    * The connection's own description, set by the user (at most 2000 characters).
@@ -119,7 +129,7 @@ export interface DataSourceConnection {
    * const about = dsConnection.customDescription ?? 'No description';
    * ```
    */
-  customDescription?: string;
+  readonly customDescription?: string;
 
   /**
    * Provider type (filesystem, google, notion, etc.).
@@ -144,11 +154,11 @@ export interface DataSourceConnection {
   readonly accessMethod: DataSourceAccessMethod;
 
   /**
-   * Capabilities this data source supports.
+   * Operations the connection's provider supports. This is not what the connection allows: use
+   * {@link DataSourceConnection.hasCapability} for that.
    *
    * @example
    * ```ts
-   * const canWrite = dsConnection.capabilities.includes('write');
    * const canSearch = dsConnection.capabilities.includes('search');
    * ```
    */
@@ -164,7 +174,7 @@ export interface DataSourceConnection {
    * }
    * ```
    */
-  config: DataSourceConfig;
+  readonly config: DataSourceConfig;
 
   /**
    * Whether this connection is currently enabled.
@@ -176,19 +186,7 @@ export interface DataSourceConnection {
    * }
    * ```
    */
-  enabled: boolean;
-
-  /**
-   * Whether this connection is read-only.
-   *
-   * @example
-   * ```ts
-   * if (dsConnection.readonly) {
-   *   console.log('Cannot modify resources in this data source');
-   * }
-   * ```
-   */
-  readonly: boolean;
+  readonly enabled: boolean;
 
   /**
    * Whether this is the primary data source.
@@ -200,25 +198,60 @@ export interface DataSourceConnection {
    * }
    * ```
    */
-  isPrimary: boolean;
+  readonly isPrimary: boolean;
 
   /**
-   * URI prefix for resources in this data source.
+   * A fixed URI prefix for resources in this data source. BB currently leaves it unset and derives
+   * the prefix from `accessMethod`, `providerType` and `name` (`bb+filesystem+project-files`): don't
+   * rely on it. To find the prefix of a resource URI, take its first three `+`-separated parts.
+   */
+  readonly uriPrefix?: string;
+
+  /**
+   * A URI template for resources in this data source. BB currently leaves it unset; build URIs with
+   * {@link DataSourceConnection.getUriForResource}.
+   */
+  readonly uriTemplate?: string;
+
+  /**
+   * Whether the connection allows an operation: its capability grant includes it and its provider
+   * supports it. Resource accessor calls check this too, and throw when it is false.
+   *
+   * @param capability The operation to check
    *
    * @example
    * ```ts
-   * const prefix = dsConnection.uriPrefix; // 'bb+filesystem+project+file:'
+   * if (!dsConnection.hasCapability('write')) {
+   *   throw new Error(`Data source ${dsConnection.name} is read-only`);
+   * }
    * ```
    */
-  uriPrefix?: string;
+  hasCapability(capability: DataSourceCapability): boolean;
 
   /**
-   * URI template for constructing resource URIs.
+   * Build the full BB URI of a resource in this data source.
+   *
+   * @param resourcePath A path relative to the data source root (`src/config.ts`), a path with the
+   *   provider's scheme (`file:./src/config.ts`), or a full URI of this data source (returned as it
+   *   is). A full URI of another data source throws.
+   * @returns The URI to pass to the resource accessor
    *
    * @example
    * ```ts
-   * const template = dsConnection.uriTemplate; // 'bb+filesystem+project+file:./{path}'
+   * const uri = dsConnection.getUriForResource('src/config.ts');
+   * // 'bb+filesystem+project-files+file:./src/config.ts'
    * ```
    */
-  uriTemplate?: string;
+  getUriForResource(resourcePath: string): string;
+
+  /**
+   * Get the resource accessor that reads, writes and lists this data source's resources.
+   *
+   * @example
+   * ```ts
+   * const accessor = await dsConnection.getResourceAccessor();
+   * const { resources } = await accessor.listResources({ path: 'src' });
+   * ```
+   */
+  getResourceAccessor(): Promise<ResourceAccessor>;
 }

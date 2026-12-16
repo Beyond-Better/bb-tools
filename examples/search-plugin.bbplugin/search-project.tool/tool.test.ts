@@ -2,13 +2,13 @@
  * Tests for the Search Project tool.
  * Verifies the result shape, input validation and output formatting.
  *
- * The example's search helpers are placeholders that find nothing, so these tests check the shape
- * of what the tool returns, not real matches.
+ * The tool searches the test project's filesystem data source, a temporary directory.
  *
  * @module
  */
 
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { join } from '@std/path';
 import type {
   IConversationInteraction,
   LLMAnswerToolUse,
@@ -39,19 +39,74 @@ const interaction = {} as IConversationInteraction;
 Deno.test({
   name: 'SearchProjectTool - Basic functionality',
   async fn() {
-    await withTestProject(async (projectEditor) => {
+    await withTestProject(async (projectEditor, projectRoot) => {
+      await Deno.mkdir(join(projectRoot, 'src', 'utils'), { recursive: true });
+      await Deno.writeTextFile(join(projectRoot, 'src', 'a.ts'), 'export function search() {}\n');
+      await Deno.writeTextFile(join(projectRoot, 'src', 'utils', 'b.ts'), 'const FUNCTION = 1;\n');
+      await Deno.writeTextFile(join(projectRoot, 'src', 'c.ts'), 'const x = 1;\n');
+      await Deno.writeTextFile(join(projectRoot, 'README.md'), 'function docs\n');
+
       const result = await createTool().runTool(
         interaction,
-        createToolUse({ filePattern: '*.ts', contentPattern: 'function' }),
+        createToolUse({ filePattern: '**/*.ts', contentPattern: 'function' }),
         projectEditor,
       );
 
       assertEquals(typeof result.toolResults, 'string');
       assertStringIncludes(result.toolResults as string, 'content pattern "function"');
-      assertStringIncludes(result.toolResults as string, 'file pattern "*.ts"');
-      assertStringIncludes(result.toolResponse, 'Found 0 files');
-      assertStringIncludes(result.bbResponse as string, 'BB found 0 files');
+      assertStringIncludes(result.toolResults as string, 'file pattern "**/*.ts"');
+      assertStringIncludes(
+        result.toolResults as string,
+        '<files>\nsrc/a.ts\nsrc/utils/b.ts\n</files>',
+      );
+      assertStringIncludes(result.toolResponse, 'Found 2 files');
+      assertStringIncludes(result.bbResponse as string, 'BB found 2 files');
     });
+  },
+});
+
+Deno.test({
+  name: 'SearchProjectTool - case sensitivity, file patterns and size',
+  async fn() {
+    await withTestProject(async (projectEditor, projectRoot) => {
+      await Deno.mkdir(join(projectRoot, 'docs', 'deep'), { recursive: true });
+      await Deno.writeTextFile(join(projectRoot, 'docs', 'a.md'), 'Class\n');
+      await Deno.writeTextFile(join(projectRoot, 'docs', 'deep', 'b.md'), 'class\n');
+      await Deno.writeTextFile(join(projectRoot, 'top.md'), 'x'.repeat(100));
+
+      const run = async (toolInput: Record<string, unknown>) =>
+        (await createTool().runTool(interaction, createToolUse(toolInput), projectEditor))
+          .toolResults as string;
+
+      assertStringIncludes(
+        await run({ contentPattern: 'Class', caseSensitive: true }),
+        '<files>\ndocs/a.md\n</files>',
+      );
+      assertStringIncludes(
+        await run({ contentPattern: 'Class' }),
+        '<files>\ndocs/a.md\ndocs/deep/b.md\n</files>',
+      );
+      // `**/` after a directory: subdirectories only
+      assertStringIncludes(
+        await run({ filePattern: 'docs/**/*' }),
+        '<files>\ndocs/deep/b.md\n</files>',
+      );
+      assertStringIncludes(await run({ filePattern: 'docs/*' }), '<files>\ndocs/a.md\n</files>');
+      assertStringIncludes(await run({ sizeMin: 50 }), '<files>\ntop.md\n</files>');
+    });
+  },
+});
+
+Deno.test({
+  name: 'SearchProjectTool - refuses a data source it may not list',
+  async fn() {
+    await withTestProject(async (projectEditor) => {
+      await assertRejects(
+        () => createTool().runTool(interaction, createToolUse({ filePattern: '*' }), projectEditor),
+        Error,
+        'does not allow listing',
+      );
+    }, { dataSource: { capabilities: ['read'] } });
   },
 });
 

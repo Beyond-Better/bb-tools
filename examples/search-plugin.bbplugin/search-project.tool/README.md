@@ -12,7 +12,8 @@ The search project tool shows how to:
 - Structure a plugin using the `.bbplugin` format
 - Create a manifest.json for plugin metadata
 - Implement the LLMTool base class
-- Use IProjectEditor and IConversationInteraction interfaces
+- Find the project's primary data source through IProjectEditor, and list and read its files
+  through the data source's resource accessor
 - Create browser and console formatters
 - Write comprehensive tests
 
@@ -174,8 +175,9 @@ Deno.test('SearchProjectTool - Console formatter', () => {
 ## Best Practices Demonstrated
 
 1. **Interface Usage**
-   - Uses IProjectEditor for file operations
-   - Uses IConversationInteraction for context
+   - Uses IProjectEditor to find the primary data source
+   - Checks `hasCapability('list' | 'read')` before searching
+   - Lists and reads files through the resource accessor (`listResources`, `loadResource`)
    - Follows interface contracts strictly
 
 2. **Type Safety**
