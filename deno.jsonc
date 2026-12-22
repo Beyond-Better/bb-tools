@@ -6,6 +6,8 @@
     ".": "./mod.ts",
     "./llm-tools": "./llm_tool.ts",
     "./testing": "./testing.ts",
+    "./tool-info": "./tool_info.ts",
+    "./check-tool-info": "./check_tool_info.ts",
     "./examples": "./examples/mod.ts",
     "./examples/open-in-browser": "./examples/browser-plugin.bbplugin/open-in-browser.tool/tool.ts",
     "./examples/search-project": "./examples/search-plugin.bbplugin/search-project.tool/tool.ts"
@@ -14,7 +16,8 @@
     "publish": "deno publish",
     "test": "deno test --allow-read --allow-write --allow-env",
     "format": "deno fmt",
-    "check": "deno check mod.ts",
+    "check": "deno check mod.ts tool_info.ts check_tool_info.ts",
+    "check:tool-info": "deno run --allow-read check_tool_info.ts",
     "lint": "deno lint *.ts *.tsx",
 	"build:plugin": "deno run --allow-read --allow-write --allow-env --allow-net --allow-run --unstable-bundle scripts/build-plugin.ts",
     "update-version": "deno run --allow-read --allow-write scripts/update-version.ts",

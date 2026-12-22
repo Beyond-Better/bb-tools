@@ -135,6 +135,7 @@ export type {
   ResidencyPolicy,
   SystemPromptAdditionConfig,
   ToolConfigSchema,
+  ToolDataSourceRequirement,
   ToolResultBudget,
 } from './llm_tool.ts';
 

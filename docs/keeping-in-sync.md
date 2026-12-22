@@ -13,7 +13,7 @@ table.
 
 | bb-tools file       | Mirrors (bb-saas)                                                                                                         | Kind               | Drift breaks                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `llm_tool.ts`       | `api/src/llms/llmTool.ts`; `LLMToolMetadata` and its types in `api/src/llms/llmToolManager.ts`                            | base class + types | **Runtime**: a member the API calls but the class lacks throws for every plugin |
+| `llm_tool.ts`       | `api/src/llms/llmTool.ts`; `LLMToolMetadata` and its types in `api/src/llms/llmToolManager.ts`; `ToolDataSourceRequirement` in `api/src/llms/utils/toolDataSourceRequirements.utils.ts` | base class + types | **Runtime**: a member the API calls but the class lacks throws for every plugin |
 | `interaction.ts`    | `api/src/llms/interactions/conversationInteraction.ts` (and `baseInteraction.ts`), plugin-facing members only            | interface          | Compile only: a plugin calling a member the API dropped fails when it runs it   |
 | `project_editor.ts` | `api/src/editor/projectEditor.ts`, plugin-facing members only (`testing.ts` implements it for tests; change both together) | interface          | Same as above                                                                   |
 | `data_source.ts`    | `api/src/dataSources/interfaces/dataSourceConnection.ts` (plugin-facing members) and the provider/capability types in `shared/src/types/dataSource.types.ts` | interface + types  | Same as above                                                                   |
@@ -21,6 +21,7 @@ table.
 | `message.ts`        | `api/src/llms/llmMessage.ts` (content parts, `LLMAnswerToolUse`)                                                          | types              | Type errors in plugins; wrong shapes in tool results                            |
 | `types.ts`          | `shared/src/types.ts` (token usage, file metadata, tool stats)                                                            | types              | Type errors in plugins                                                          |
 | `llm_tool_tags.tsx` | `api/src/llms/llmToolTags.tsx` (`TOOL_TAGS_BROWSER`, `TOOL_STYLES_*`)                                                     | formatting helpers | Nothing at runtime (each plugin bundles its own copy); looks differ from BB's   |
+| `tool_info_schema.json` | `LLMToolMetadata` as above, without the fields BB sets itself. bb-saas has a copy, `api/tests/lib/toolInfoSchema.json`, that its test of the built-in tools uses (`api/tests/t/llms/toolInfoFiles.test.ts`) | rules for `info.json` | Nothing at runtime; the check refuses a field BB reads, or accepts one it doesn't |
 | `docs/plugin-manifest-schema.json` | the manifest fields BB reads: `api/src/llms/llmToolRegistry.ts` (`loadPluginPackageMetadata`, `loadPluginToolSets`); `toolSets` rules in `api/src/llms/utils/pluginToolSets.utils.ts` | JSON schema + docs | Nothing at runtime; authors are told rules BB doesn't apply (e.g. which tool set ids it skips) |
 
 ## Checklist for a change to the API's LLMTool
@@ -33,12 +34,18 @@ table.
 2. Compare `LLMToolMetadata` with bb-saas `api/src/llms/llmToolManager.ts`; copy new fields and the
    types they use.
 3. Export new public types from `mod.ts`.
-4. Check: `deno check mod.ts examples/mod.ts examples/*/*/tool.ts`.
-5. Smoke test from bb-saas: build a plugin whose tool extends this package's `LLMTool`
+4. Add new fields and accepted values to `tool_info_schema.json`, copy that file to bb-saas
+   `api/tests/lib/toolInfoSchema.json` (only the formatting differs), and add the field to the table in
+   [CREATING_TOOLS.md](./CREATING_TOOLS.md#tool-metadata-infojson). In both repositories a test file
+   fails its type check while a field name of the metadata type is missing from the schema; bb-saas's
+   test also compares the residency policies and data source capabilities with its own lists.
+   `required` lists only what BB's loader can't do without: `name` and `description`.
+5. Check: `deno task check`, `deno task test` and `deno check examples/mod.ts examples/*/*/tool.ts`.
+6. Smoke test from bb-saas: build a plugin whose tool extends this package's `LLMTool`
    (`deno task build:plugin <plugin-dir>`), import the built `tool.js`, construct it as above and
    call the members the API calls. bb-saas `docs/development/guides/building-plugins.md` describes
    the build.
-6. Bump the version and publish; then raise the `@beyondbetter/tools` version in bb-saas
+7. Bump the version and publish; then raise the `@beyondbetter/tools` version in bb-saas
    `import_map.json` if BB's own docs or examples need the new release.
 
 ## The plugin-facing API
@@ -108,3 +115,9 @@ checked on 2026-12-16 by running plugin code typed only with these files against
 Still behind:
 
 - `llm_tool_tags.tsx`: differs from the API's `llmToolTags.tsx` in about 100 lines.
+
+## Possible next step
+
+bb-saas keeps a copy of `tool_info_schema.json` because its first use there came before a bb-tools
+release that has the file. Once BB uses such a release, its test can import `validateToolInfo` from
+`@beyondbetter/tools/tool-info` and the copy can go.

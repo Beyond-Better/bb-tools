@@ -1,6 +1,7 @@
 #!/usr/bin/env -S deno run --allow-read --allow-write --allow-env --allow-net --allow-run --unstable-bundle
 /**
  * Build script for BB plugins
+ * Checks each tool's info.json (see tool_info.ts) and stops on a problem
  * Transpiles TypeScript files to JavaScript while preserving directory structure
  * Copies non-TypeScript files as-is
  * Creates a distributable zip file
@@ -30,6 +31,7 @@ import { parseArgs } from 'jsr:@std/cli/parse-args';
 import * as esbuild from 'npm:esbuild@0.27.0';
 import { denoPlugins } from 'jsr:@luca/esbuild-deno-loader@^0.11.1';
 import JSZip from 'npm:jszip@3.10.1';
+import { assertToolInfo } from '../tool_info.ts';
 
 const SHOULD_TRANSPILE = ['.ts', '.tsx'];
 const SHOULD_COPY = ['.json', '.md', '.tsx']; // .tsx files copied for browser use
@@ -270,6 +272,9 @@ async function buildPlugin(options: BuildOptions): Promise<string> {
   const manifestPath = join(pluginDir, 'manifest.json');
   const manifest = JSON.parse(await Deno.readTextFile(manifestPath));
   const pluginName = manifest.name;
+
+  // Stop on a mistake in a tool's info.json: BB would load the tool and ignore the field
+  await assertToolInfo(pluginDir);
 
   // Use .build suffix to avoid name collision with distributable file
   const buildDir = join(outputDir, `${pluginName}.bbplugin.build`);

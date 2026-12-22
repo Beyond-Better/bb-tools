@@ -24,6 +24,7 @@ these guidelines ensures consistent quality and reliability across all plugin co
 
 3. **Test Coverage Requirements**
    - Plugin manifest validation
+   - Tool metadata (`info.json`)
    - Tool discovery and loading
    - Basic functionality
    - Edge cases
@@ -163,6 +164,26 @@ Deno.test({
      },
    });
    ```
+
+### Checking info.json
+
+`assertToolInfo` from `@beyondbetter/tools/tool-info` throws when a tool's `info.json` has a missing
+field, a wrong type, a value BB doesn't accept or an unknown field name. Its message lists every
+problem with the file, the field and what is accepted. Give each tool this test (it needs
+`--allow-read`):
+
+```typescript
+import { assertToolInfo } from '@beyondbetter/tools/tool-info';
+
+Deno.test('YourTool - info.json is valid', async () => {
+  await assertToolInfo(new URL('./info.json', import.meta.url));
+});
+```
+
+It also takes a path, and a `.tool` or `.bbplugin` directory. `checkToolInfo(path)` returns the
+problems instead of throwing, and `validateToolInfo(info)` checks content you have already parsed.
+For the command that does the same, and the fields, see
+[CREATING_TOOLS.md](./CREATING_TOOLS.md#checking-infojson).
 
 ## Test Utilities
 

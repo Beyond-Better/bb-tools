@@ -20,7 +20,7 @@ import { TOOL_STYLES_BROWSER, TOOL_STYLES_CONSOLE, TOOL_TAGS_BROWSER } from './l
 import type { IConversationInteraction } from './interaction.ts';
 import type { IProjectEditor } from './project_editor.ts';
 import type { LLMAnswerToolUse, LLMMessageContentPart, LLMMessageContentParts } from './message.ts';
-import type { DataSourceConnection } from './data_source.ts';
+import type { DataSourceCapability, DataSourceConnection } from './data_source.ts';
 
 /**
  * JSON Schema definition for tool input validation.
@@ -210,9 +210,36 @@ export interface SystemPromptAdditionConfig {
     providers?: string[];
     requireTools?: string[];
     excludeTools?: string[];
+    /** Only for models with one of these prompt profiles (e.g. 'claude-5') */
+    promptProfiles?: string[];
+    /** Not for models with one of these prompt profiles */
+    excludePromptProfiles?: string[];
   };
 }
 
+/**
+ * The data source capabilities a tool needs (info.json `requiredDataSourceCapabilities`). BB hides
+ * the tool from the model when no single data source of the project allows them.
+ *
+ * @example
+ * ```ts
+ * // Reads a resource, then edits or rewrites it
+ * const requirement: ToolDataSourceRequirement = { allOf: ['read'], anyOf: ['edit', 'write'] };
+ * ```
+ */
+export interface ToolDataSourceRequirement {
+  /** Capabilities one data source must all allow */
+  allOf?: DataSourceCapability[];
+  /** Capabilities of which that data source must allow at least one */
+  anyOf?: DataSourceCapability[];
+  /** Only data sources with plain text resources count, not e.g. Google Docs or Notion */
+  plainTextOnly?: boolean;
+}
+
+/**
+ * A tool's metadata: its info.json, plus what BB fills in when it loads the tool. `tool_info.ts`
+ * checks an info.json; a field added here goes in `tool_info_schema.json` too.
+ */
 export interface LLMToolMetadata {
   toolId: string;
   name: string;
@@ -232,6 +259,7 @@ export interface LLMToolMetadata {
   capabilities?: string | string[];
   enabled?: boolean; //defaults to true
   mutates?: boolean; //defaults to true
+  startsAgentRuns?: boolean; // starts agent runs, so BB never repeats a call; defaults to false
   runsIn?: ApiRunsIn[]; // where the tool can run; empty/undefined = everywhere
   residencyPolicy?: ResidencyPolicy; // under dataResidency:'contained'; defaults to 'allowed'
   deprecated?: boolean | { since?: string; removeIn?: string; reason?: string }; //defaults to false
@@ -244,6 +272,11 @@ export interface LLMToolMetadata {
   configSchema?: ToolConfigSchema;
   /** Config properties (dot paths) the tool can't run without */
   requiredConfig?: string[];
+  /**
+   * The data source capabilities the tool needs. Leave it out for a tool that uses no data source.
+   * The tool must still check `hasCapability()` on the data source it uses.
+   */
+  requiredDataSourceCapabilities?: ToolDataSourceRequirement;
   mcpData?: Record<string, unknown>; //LLMToolMCPConfig
   pluginData?: {
     pluginName: string;
