@@ -508,8 +508,8 @@ Details: bb-saas `docs/development/guides/building-plugins.md` (Plugin data sour
 | `runsIn` | list of `local`, `remote` | Where BB must run for the tool to be offered; default everywhere |
 | `residencyPolicy` | `blocked`, `soft-warn`, `soft-admin-only` or `allowed` | `blocked` for a tool that sends data to an outside service: a BB server set to keep data contained doesn't offer it. Default `allowed` |
 | `requiredDataSourceCapabilities` | object | See below |
-| `config` | anything | Default settings |
-| `configSchema` | object | A JSON Schema of the settings; any JSON Schema keyword is accepted, and names starting with `x-`. BB itself uses only `type`, `description`, `secret`, `properties`, `additionalProperties` and `items`: it doesn't check settings against the rest (e.g. `enum`), and settings the tool can't run without go in `requiredConfig`, not `required`. Mark keys and passwords `"secret": true` |
+| `config` | anything | The settings a new entry starts with: adding the tool to the tool settings fills these in and stores them. For the values your tool uses when nothing is set, use `default` in `configSchema` |
+| `configSchema` | object | A JSON Schema of the settings; any JSON Schema keyword is accepted, and names starting with `x-`. BB itself uses only `type`, `description`, `secret`, `properties`, `additionalProperties`, `items`, `default` and `x-default-text`: it doesn't check settings against the rest (e.g. `enum`), and settings the tool can't run without go in `requiredConfig`, not `required`. Mark keys and passwords `"secret": true`. See [Stating defaults](#stating-defaults) |
 | `requiredConfig` | list of text | Settings the tool can't run without, as dot paths, e.g. `"apiKey"` |
 | `systemPromptAdditions` | object or list of objects | Text added to the system prompt: `content`, and optionally `template`, `placement` (`start` or `end`), `priority`, `variables`, `conditions` |
 | `deprecated` | true, false or `{ since, removeIn, reason }` | |
@@ -521,6 +521,35 @@ Details: bb-saas `docs/development/guides/building-plugins.md` (Plugin data sour
 
 No other fields are accepted, also not one of your own that the tool reads through `this.metadata`: put
 such values in `config`, where BB passes any content on, or in the tool's code.
+
+### Stating defaults
+
+Say what each setting is when nobody sets it, with `default` beside it in `configSchema`:
+
+```json
+"configSchema": {
+  "type": "object",
+  "properties": {
+    "maxResults": { "type": "number", "default": 20 },
+    "models": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "x-default-text": "All available models"
+    },
+    "apiKey": { "type": "string", "secret": true }
+  }
+}
+```
+
+- It is information for the people using your tool. BB doesn't pass it to the tool: `toolConfig` holds
+  only what someone set, so your code still applies the default. Keep the two the same, for example
+  with a test.
+- Put it on each setting, not on the object around it.
+- Add `x-default-text` when the value alone doesn't say what happens, such as an empty list that
+  means everything.
+- Leave `default` out for a setting without a fixed default, and for keys and passwords.
+- Older BB versions ignore both.
 
 ### Data source needs
 

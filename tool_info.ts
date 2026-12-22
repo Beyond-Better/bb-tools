@@ -42,6 +42,8 @@ const CONFIG_SCHEMA_FIELDS = Object.keys(
     properties: true,
     additionalProperties: true,
     items: true,
+    default: true,
+    'x-default-text': true,
   } satisfies Record<keyof ToolConfigSchema, true>,
 );
 
