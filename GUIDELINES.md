@@ -75,6 +75,9 @@ data_source.ts      # DataSourceConnection interface and types
 resource_accessor.ts # ResourceAccessor (read, write, list) and resource types
 testing.ts          # Test project editor and filesystem data source (@beyondbetter/tools/testing)
 message.ts          # Message formatting utilities
+tool_info.ts        # Checks a tool's info.json (@beyondbetter/tools/tool-info)
+tool_info_schema.json # The rules it checks; bb-saas has a copy (docs/keeping-in-sync.md)
+check_tool_info.ts  # The same check as a command (@beyondbetter/tools/check-tool-info)
 ```
 
 #### Configuration Files
@@ -183,6 +186,7 @@ LICENSE             # MIT License
 
 **Framework Core**: 
 - `testing.test.ts` tests the test project editor and its filesystem data source
+- `tool_info.test.ts` tests the `info.json` check
 - `plugin_api.test.ts` runs a plugin tool that finds a data source and reads, writes and lists through it
 - Framework reliability is also demonstrated through example tools
 
@@ -191,6 +195,7 @@ LICENSE             # MIT License
 - Test files: `tool.test.ts`
 - Test coverage should include:
   - Basic functionality
+  - `info.json` (`assertToolInfo`)
   - Input validation
   - Browser formatter output
   - Console formatter output

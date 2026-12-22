@@ -114,6 +114,8 @@ advanced-plugin.bbplugin/
      ]
    }
    ```
+   Then check it: `deno run --allow-read jsr:@beyondbetter/tools/check-tool-info your-plugin.bbplugin`
+   (see [Tool Metadata](#tool-metadata-infojson) for the fields).
 
 6. **Implement Core Components**
 
@@ -482,6 +484,83 @@ Details: bb-saas `docs/development/guides/building-plugins.md` (Plugin data sour
 4. **Directory Names**: Must match the pattern in manifest exactly
 5. **BB Version**: Should specify minimum compatible version
 6. **Tool Sets**: Ids and names as in [Tool Sets](#tool-sets); a bad entry is skipped, not the plugin
+
+## Tool Metadata (info.json)
+
+`name` and `description` are required. Everything else is optional; give `version`, `author` and
+`license` too when you share the tool. The types are those of `LLMToolMetadata` in `llm_tool.ts`.
+`null` is the same as leaving an optional field out.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `name` | text | The name the model calls the tool by |
+| `description` | text | What the tool does, for the model |
+| `title` | text | Short name for people, e.g. "Find resources" |
+| `purpose` | text | One line on what the tool is for |
+| `version`, `author`, `license` | text | |
+| `aliasNames` | list of text | Older names that still work |
+| `toolSets` | text or list of text | See [Tool Sets](#tool-sets) |
+| `category`, `capabilities` | text or list of text | Descriptive tags |
+| `examples` | list of `{ description, input }` | Example calls, added to the description |
+| `enabled` | true or false | Default true |
+| `mutates` | true or false | Whether the tool changes anything |
+| `startsAgentRuns` | true or false | The tool starts agent runs, so BB never repeats a call. Default false |
+| `runsIn` | list of `local`, `remote` | Where BB must run for the tool to be offered; default everywhere |
+| `residencyPolicy` | `blocked`, `soft-warn`, `soft-admin-only` or `allowed` | `blocked` for a tool that sends data to an outside service: a BB server set to keep data contained doesn't offer it. Default `allowed` |
+| `requiredDataSourceCapabilities` | object | See below |
+| `config` | anything | Default settings |
+| `configSchema` | object | A JSON Schema of the settings; any JSON Schema keyword is accepted, and names starting with `x-`. BB itself uses only `type`, `description`, `secret`, `properties`, `additionalProperties` and `items`: it doesn't check settings against the rest (e.g. `enum`), and settings the tool can't run without go in `requiredConfig`, not `required`. Mark keys and passwords `"secret": true` |
+| `requiredConfig` | list of text | Settings the tool can't run without, as dot paths, e.g. `"apiKey"` |
+| `systemPromptAdditions` | object or list of objects | Text added to the system prompt: `content`, and optionally `template`, `placement` (`start` or `end`), `priority`, `variables`, `conditions` |
+| `deprecated` | true, false or `{ since, removeIn, reason }` | |
+| `replacedBy` | text | The tool to use instead of a deprecated or retired one |
+| `retired` | true or false | Only the formatters are kept, for old log entries |
+| `toolId`, `protocolType`, `loadedFrom` | | BB fills these in; leave them out |
+| `pluginData` | object | BB fills this in from `manifest.json`. Only a standalone `.tool` directory may give its own, e.g. `{ "pluginName": "My tools" }` |
+| `$schema` | text | For your editor; BB ignores it |
+
+No other fields are accepted, also not one of your own that the tool reads through `this.metadata`: put
+such values in `config`, where BB passes any content on, or in the tool's code.
+
+### Data source needs
+
+A tool that works on a data source can declare the capabilities it needs in
+`requiredDataSourceCapabilities`. BB then doesn't offer the tool in a project where no single data
+source allows them:
+
+```json
+"requiredDataSourceCapabilities": { "allOf": ["read"], "anyOf": ["edit", "write"] }
+```
+
+- **`allOf`**: capabilities the data source must all allow.
+- **`anyOf`**: capabilities of which it must allow at least one.
+- **`plainTextOnly`**: `true` when the tool can't work on structured documents (Google Docs, Notion).
+
+The capabilities are `read`, `write`, `list`, `search`, `move`, `delete`, `edit`, `execute` and
+`listen`. This only hides the tool: it must still check `dsConnection.hasCapability()` on the data
+source it uses. In TypeScript the type is `ToolDataSourceRequirement`.
+
+### Checking info.json
+
+BB doesn't refuse an `info.json` with a mistake in it. It ignores a field it doesn't know, and a tool
+whose `residencyPolicy` is misspelled counts as allowed. Check the file while you build the tool:
+
+```bash
+# A plugin (the tools its manifest.json lists), one tool directory, or an info.json
+deno run --allow-read jsr:@beyondbetter/tools/check-tool-info your-plugin.bbplugin
+```
+
+It prints each problem with the file, the field and what is accepted, and exits with 1 when there are
+any:
+
+```
+your-plugin.bbplugin/your-tool.tool/info.json: "residencyPolicy" is "blockd" (did you mean "blocked"?); accepted values: "blocked", "soft-warn", "soft-admin-only", "allowed"
+```
+
+An unknown field is an error too. `deno task build:plugin` in this repository runs the same check and
+stops on a problem. To run it with your tests, see
+[TESTING.md](./TESTING.md#checking-infojson). It doesn't check `manifest.json` or a data source's
+`info.json`.
 
 ## Tool Types and Considerations
 

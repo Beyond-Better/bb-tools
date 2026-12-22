@@ -6,10 +6,11 @@ This document describes the build system for BB plugins, which transpiles TypeSc
 
 BB plugins are written in TypeScript but need to be transpiled to JavaScript to work with compiled Deno binaries. The build system:
 
-1. **Transpiles** all `.ts` and `.tsx` files to JavaScript (stripping type annotations)
-2. **Copies** configuration files (`.json`, `.md`) as-is
-3. **Preserves** the plugin directory structure
-4. **Creates** two distributable files:
+1. **Checks** each tool's `info.json` and stops on a mistake (see [CREATING_TOOLS.md](./CREATING_TOOLS.md#checking-infojson))
+2. **Transpiles** all `.ts` and `.tsx` files to JavaScript (stripping type annotations)
+3. **Copies** configuration files (`.json`, `.md`) as-is
+4. **Preserves** the plugin directory structure
+5. **Creates** two distributable files:
    - `.bbplugin` - Flat contents for programmatic/GUI installation
    - `.bbplugin.zip` - Nested directory structure for manual installation
 

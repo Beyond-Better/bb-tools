@@ -15,6 +15,7 @@ import type {
   LLMToolMetadata,
 } from '@beyondbetter/tools';
 import { withTestProject } from '@beyondbetter/tools/testing';
+import { assertToolInfo } from '@beyondbetter/tools/tool-info';
 import SearchProjectTool from './tool.ts';
 import info from './info.json' with { type: 'json' };
 
@@ -35,6 +36,13 @@ function createToolUse(toolInput: Record<string, unknown>): LLMAnswerToolUse {
 
 /** The tool doesn't use the interaction */
 const interaction = {} as IConversationInteraction;
+
+Deno.test({
+  name: 'SearchProjectTool - info.json is valid',
+  async fn() {
+    await assertToolInfo(new URL('./info.json', import.meta.url));
+  },
+});
 
 Deno.test({
   name: 'SearchProjectTool - Basic functionality',

@@ -1,0 +1,242 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "What a tool's info.json may hold. KEEP IN SYNC: bb-tools tool_info_schema.json and bb-saas api/tests/lib/toolInfoSchema.json are the same file. It describes LLMToolMetadata without the fields BB sets itself, plus $schema; required are the fields BB can't fill in, and null stands for a field left out, as in BB. configSchema is a JSON Schema, so it takes every JSON Schema keyword; BB reads only the first six. See bb-tools docs/keeping-in-sync.md.",
+  "type": "object",
+  "required": ["name", "description"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "pattern": "\\S" },
+    "description": { "type": "string", "pattern": "\\S" },
+    "$schema": { "type": ["string", "null"] },
+    "toolId": { "type": ["string", "null"] },
+    "aliasNames": { "type": ["array", "null"], "items": { "type": "string" } },
+    "version": { "type": ["string", "null"] },
+    "protocolType": { "enum": ["bb", "mcp", null] },
+    "loadedFrom": { "enum": ["builtin", "plugin", "mcp", null] },
+    "author": { "type": ["string", "null"] },
+    "license": { "type": ["string", "null"] },
+    "purpose": { "type": ["string", "null"] },
+    "title": { "type": ["string", "null"] },
+    "toolSets": { "type": ["string", "array", "null"], "items": { "type": "string" } },
+    "category": { "type": ["string", "array", "null"], "items": { "type": "string" } },
+    "capabilities": { "type": ["string", "array", "null"], "items": { "type": "string" } },
+    "enabled": { "type": ["boolean", "null"] },
+    "mutates": { "type": ["boolean", "null"] },
+    "startsAgentRuns": { "type": ["boolean", "null"] },
+    "runsIn": { "type": ["array", "null"], "items": { "enum": ["local", "remote"] } },
+    "residencyPolicy": {
+      "enum": ["blocked", "soft-warn", "soft-admin-only", "allowed", null]
+    },
+    "deprecated": {
+      "type": ["boolean", "object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "since": { "type": ["string", "null"] },
+        "removeIn": { "type": ["string", "null"] },
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "replacedBy": { "type": ["string", "null"] },
+    "retired": { "type": ["boolean", "null"] },
+    "config": {},
+    "configSchema": {
+      "type": ["object", "null"],
+      "if": { "type": "object" },
+      "then": { "$ref": "#/definitions/configSchema" }
+    },
+    "requiredConfig": { "type": ["array", "null"], "items": { "type": "string" } },
+    "requiredDataSourceCapabilities": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "allOf": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/definitions/dataSourceCapability" }
+        },
+        "anyOf": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/definitions/dataSourceCapability" }
+        },
+        "plainTextOnly": { "type": ["boolean", "null"] }
+      }
+    },
+    "pluginData": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "pluginName": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "author": { "type": ["string", "null"] },
+        "description": { "type": ["string", "null"] },
+        "license": { "type": ["string", "null"] },
+        "bbVersion": { "type": ["string", "null"] }
+      }
+    },
+    "examples": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["description", "input"],
+        "additionalProperties": false,
+        "properties": { "description": { "type": "string" }, "input": {} }
+      }
+    },
+    "systemPromptAdditions": {
+      "type": ["object", "array", "null"],
+      "if": { "type": "array" },
+      "then": { "items": { "$ref": "#/definitions/systemPromptAddition" } },
+      "else": {
+        "if": { "type": "object" },
+        "then": { "$ref": "#/definitions/systemPromptAddition" }
+      }
+    }
+  },
+  "definitions": {
+    "dataSourceCapability": {
+      "enum": ["read", "write", "list", "search", "move", "delete", "edit", "execute", "listen"]
+    },
+    "configSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": { "type": ["string", "array"], "items": { "type": "string" } },
+        "description": { "type": "string" },
+        "secret": { "type": "boolean" },
+        "properties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/configSubschema" }
+        },
+        "additionalProperties": { "$ref": "#/definitions/configSubschema" },
+        "items": {
+          "type": ["boolean", "object", "array"],
+          "if": { "type": "array" },
+          "then": { "items": { "$ref": "#/definitions/configSubschema" } },
+          "else": {
+            "if": { "type": "object" },
+            "then": { "$ref": "#/definitions/configSchema" }
+          }
+        },
+        "additionalItems": { "$ref": "#/definitions/configSubschema" },
+        "unevaluatedItems": { "$ref": "#/definitions/configSubschema" },
+        "contains": { "$ref": "#/definitions/configSubschema" },
+        "propertyNames": { "$ref": "#/definitions/configSubschema" },
+        "unevaluatedProperties": { "$ref": "#/definitions/configSubschema" },
+        "contentSchema": { "$ref": "#/definitions/configSubschema" },
+        "not": { "$ref": "#/definitions/configSubschema" },
+        "if": { "$ref": "#/definitions/configSubschema" },
+        "then": { "$ref": "#/definitions/configSubschema" },
+        "else": { "$ref": "#/definitions/configSubschema" },
+        "allOf": { "type": "array", "items": { "$ref": "#/definitions/configSubschema" } },
+        "anyOf": { "type": "array", "items": { "$ref": "#/definitions/configSubschema" } },
+        "oneOf": { "type": "array", "items": { "$ref": "#/definitions/configSubschema" } },
+        "prefixItems": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/configSubschema" }
+        },
+        "patternProperties": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/configSubschema" }
+        },
+        "dependentSchemas": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/configSubschema" }
+        },
+        "$defs": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/configSubschema" }
+        },
+        "definitions": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/configSubschema" }
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": {
+            "if": { "type": "array" },
+            "else": { "$ref": "#/definitions/configSubschema" }
+          }
+        },
+        "title": {},
+        "default": {},
+        "examples": {},
+        "example": {},
+        "enum": {},
+        "const": {},
+        "format": {},
+        "nullable": {},
+        "deprecated": {},
+        "readOnly": {},
+        "writeOnly": {},
+        "required": {},
+        "dependentRequired": {},
+        "minLength": {},
+        "maxLength": {},
+        "pattern": {},
+        "minimum": {},
+        "maximum": {},
+        "exclusiveMinimum": {},
+        "exclusiveMaximum": {},
+        "multipleOf": {},
+        "minItems": {},
+        "maxItems": {},
+        "uniqueItems": {},
+        "minContains": {},
+        "maxContains": {},
+        "minProperties": {},
+        "maxProperties": {},
+        "contentEncoding": {},
+        "contentMediaType": {},
+        "$schema": {},
+        "$id": {},
+        "id": {},
+        "$ref": {},
+        "$comment": {},
+        "$anchor": {},
+        "$dynamicRef": {},
+        "$dynamicAnchor": {},
+        "$recursiveRef": {},
+        "$recursiveAnchor": {},
+        "$vocabulary": {}
+      }
+    },
+    "configSubschema": {
+      "type": ["boolean", "object"],
+      "if": { "type": "object" },
+      "then": { "$ref": "#/definitions/configSchema" }
+    },
+    "systemPromptAddition": {
+      "type": "object",
+      "required": ["content"],
+      "additionalProperties": false,
+      "properties": {
+        "content": { "type": "string" },
+        "template": { "type": ["boolean", "null"] },
+        "placement": { "enum": ["start", "end", null] },
+        "priority": { "type": ["number", "null"] },
+        "variables": {
+          "type": ["object", "null"],
+          "additionalProperties": {
+            "type": ["string", "array"],
+            "items": { "type": "string" }
+          }
+        },
+        "conditions": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "roles": { "type": ["array", "null"], "items": { "type": "string" } },
+            "providers": { "type": ["array", "null"], "items": { "type": "string" } },
+            "requireTools": { "type": ["array", "null"], "items": { "type": "string" } },
+            "excludeTools": { "type": ["array", "null"], "items": { "type": "string" } },
+            "promptProfiles": { "type": ["array", "null"], "items": { "type": "string" } },
+            "excludePromptProfiles": {
+              "type": ["array", "null"],
+              "items": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

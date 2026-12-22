@@ -116,6 +116,15 @@ deno task build:plugin my-tools.bbplugin
 deno task build:plugin your-plugin.bbplugin
 ```
 
+### Build fails with "Invalid tool info.json"
+
+**Cause**: A tool's `info.json` has a missing field, a wrong type, a value BB doesn't accept or an
+unknown field name
+
+**Fix**: Correct what the message names; see
+[CREATING_TOOLS.md](./CREATING_TOOLS.md#tool-metadata-infojson) for the fields. To check without
+building: `deno task check:tool-info my-tools.bbplugin`
+
 ### Build fails with "Failed to transpile"
 
 **Cause**: TypeScript syntax error
