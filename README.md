@@ -20,6 +20,7 @@ datasources that can be used with the BB AI assistant.
 - **Project & Data Sources**: Standardized interfaces to find a project's data sources and read, write and list their resources
 - **Input Validation**: Built-in JSON Schema validation
 - **Testing Utilities**: Extensive testing helpers and utilities
+- **info.json Check**: Finds misspelled fields and values in a tool's metadata, from a command or a test
 - **Metadata Support**: Plugin and tool metadata with examples
 - **Version Management**: Semantic versioning with BB compatibility checks
 - **Distribution Ready**: Double-click installation support (.bbplugin files)
@@ -87,6 +88,15 @@ my-plugin.bbplugin/
   ]
 }
 ```
+
+   Check it for mistakes, such as a misspelled field, which BB would ignore without an error:
+
+```bash
+deno run --allow-read jsr:@beyondbetter/tools/check-tool-info my-plugin.bbplugin
+```
+
+   See [Checking info.json](./docs/CREATING_TOOLS.md#checking-infojson) for the fields and for the same
+   check in a test.
 
 4. Implement the tool (my-tool.tool/tool.ts):
 

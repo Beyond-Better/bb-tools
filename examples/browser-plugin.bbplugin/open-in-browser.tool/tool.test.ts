@@ -15,6 +15,7 @@ import type {
   LLMToolMetadata,
 } from '@beyondbetter/tools';
 import { withTestProject } from '@beyondbetter/tools/testing';
+import { assertToolInfo } from '@beyondbetter/tools/tool-info';
 import OpenInBrowserTool from './tool.ts';
 import info from './info.json' with { type: 'json' };
 import type { LLMToolOpenInBrowserResult } from './types.ts';
@@ -36,6 +37,13 @@ function createToolUse(urls: string[], browser = 'default'): LLMAnswerToolUse {
 
 /** The tool doesn't use the interaction */
 const interaction = {} as IConversationInteraction;
+
+Deno.test({
+  name: 'OpenInBrowserTool - info.json is valid',
+  async fn() {
+    await assertToolInfo(new URL('./info.json', import.meta.url));
+  },
+});
 
 Deno.test({
   name: 'OpenInBrowserTool - rejects more than 6 URLs',
