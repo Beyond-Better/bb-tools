@@ -614,6 +614,9 @@ stops on a problem. To run it with your tests, see
   `await dsConnection.getResourceAccessor()` to `loadResource`, `writeResource` and `listResources`
   (see [tools.md](./tools.md#1-data-source-tools) for what plugins may use)
 - The accessor keeps paths inside the data source and refuses operations it isn't granted
+- Files people attach to a chat (the uploads data source) are read only for every tool:
+  `hasCapability('write')` is `false` there, and writing fails. Save a changed version as a new file in
+  one of the project's data sources
 - Handle file operations carefully
 - Consider impact on project structure
 
