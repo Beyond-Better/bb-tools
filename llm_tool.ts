@@ -188,14 +188,29 @@ export interface LLMToolLogEntryFormattedResult {
   preview: string | JSX.Element;
 }
 
-/** Schema of a tool's config, marking secret fields (stored behind a reference, shown masked). */
+/**
+ * Schema of a tool's config, marking secret fields (stored behind a reference, shown masked) and
+ * stating what each option is when nothing sets it.
+ */
 export interface ToolConfigSchema {
   type?: string | string[];
+  /** The option's name on BB's settings screens; without one, BB makes it from the option's key. */
+  title?: string;
+  /** What the option does, shown beside it on the settings screens. */
   description?: string;
+  /** The option has no effect (any more): BB doesn't offer it, but keeps a stored value. */
+  deprecated?: boolean;
   secret?: boolean;
   properties?: Record<string, ToolConfigSchema>;
   additionalProperties?: boolean | ToolConfigSchema;
   items?: ToolConfigSchema;
+  /**
+   * What the tool uses when the option isn't set, for BB to show. BB doesn't apply it: the tool's
+   * code does. Put it on each option, not on the object around it, and never on a secret.
+   */
+  default?: unknown;
+  /** The default in words, where the value doesn't say it: an empty list that means "All models". */
+  'x-default-text'?: string;
 }
 
 /** Text a tool adds to the system prompt (info.json `systemPromptAdditions`). */

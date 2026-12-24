@@ -1,6 +1,6 @@
 {
   "name": "@beyondbetter/tools",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "license": "MIT",
   "exports": {
     ".": "./mod.ts",
@@ -11,6 +11,9 @@
     "./examples": "./examples/mod.ts",
     "./examples/open-in-browser": "./examples/browser-plugin.bbplugin/open-in-browser.tool/tool.ts",
     "./examples/search-project": "./examples/search-plugin.bbplugin/search-project.tool/tool.ts"
+  },
+  "publish": {
+    "exclude": ["CLAUDE.md"]
   },
   "tasks": {
     "publish": "deno publish",
