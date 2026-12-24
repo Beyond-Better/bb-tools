@@ -82,7 +82,7 @@ check_tool_info.ts  # The same check as a command (@beyondbetter/tools/check-too
 
 #### Configuration Files
 ```
-deno.json           # Deno project configuration & JSR publish settings
+deno.jsonc          # Deno project configuration & JSR publish settings
 import_map.json     # Import mappings
 deno.lock           # Dependency lock file
 .gitignore          # Git ignore patterns
@@ -150,7 +150,7 @@ LICENSE             # MIT License
    - Reference actual code examples
 
 4. **Configuration Changes**
-   - Verify JSR publish settings in deno.json
+   - Verify JSR publish settings in deno.jsonc
    - Update version numbers appropriately
    - Maintain import map consistency
 
@@ -205,7 +205,7 @@ LICENSE             # MIT License
 
 ### Publishing
 - Published to JSR (JavaScript Registry)
-- Version management in `deno.json`
+- Version management in `deno.jsonc`
 - GitHub Actions workflow handles publishing
 - Follow semantic versioning
 
@@ -605,10 +605,10 @@ When modifying the framework:
 ### JSR Publishing Considerations
 
 - Package published to `@beyondbetter/tools`
-- Version in `deno.json` must be bumped for releases
+- Version in `deno.jsonc` must be bumped for releases (steps: "Release" in `CLAUDE.md`)
 - Ensure all exports in `mod.ts` are intentional
 - No private implementation details should leak through exports
-- GitHub Actions handles publishing on push to main
+- GitHub Actions publishes when a `v*.*.*` tag is pushed
 
 ## Common Pitfalls and Solutions
 
