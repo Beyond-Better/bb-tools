@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$comment": "What a tool's info.json may hold. KEEP IN SYNC: bb-tools tool_info_schema.json and bb-saas api/tests/lib/toolInfoSchema.json are the same file. It describes LLMToolMetadata without the fields BB sets itself, plus $schema; required are the fields BB can't fill in, and null stands for a field left out, as in BB. configSchema is a JSON Schema, so it takes every JSON Schema keyword; BB reads only the first six. See bb-tools docs/keeping-in-sync.md.",
+  "$comment": "What a tool's info.json may hold. KEEP IN SYNC: bb-tools tool_info_schema.json and bb-saas api/tests/lib/toolInfoSchema.json are the same file. It describes LLMToolMetadata without the fields BB sets itself, plus $schema; required are the fields BB can't fill in, and null stands for a field left out, as in BB. configSchema is a JSON Schema, so it takes every JSON Schema keyword; BB reads only the first ten. See bb-tools docs/keeping-in-sync.md.",
   "type": "object",
   "required": ["name", "description"],
   "additionalProperties": false,
@@ -101,7 +101,9 @@
       "patternProperties": { "^x-": {} },
       "properties": {
         "type": { "type": ["string", "array"], "items": { "type": "string" } },
+        "title": { "type": "string" },
         "description": { "type": "string" },
+        "deprecated": { "type": "boolean" },
         "secret": { "type": "boolean" },
         "properties": {
           "type": "object",
@@ -117,6 +119,8 @@
             "then": { "$ref": "#/definitions/configSchema" }
           }
         },
+        "default": {},
+        "x-default-text": { "type": "string" },
         "additionalItems": { "$ref": "#/definitions/configSubschema" },
         "unevaluatedItems": { "$ref": "#/definitions/configSubschema" },
         "contains": { "$ref": "#/definitions/configSubschema" },
@@ -157,15 +161,12 @@
             "else": { "$ref": "#/definitions/configSubschema" }
           }
         },
-        "title": {},
-        "default": {},
         "examples": {},
         "example": {},
         "enum": {},
         "const": {},
         "format": {},
         "nullable": {},
-        "deprecated": {},
         "readOnly": {},
         "writeOnly": {},
         "required": {},

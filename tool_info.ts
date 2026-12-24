@@ -37,11 +37,15 @@ const SET_BY_BB = ['path', 'error', 'mcpData'];
 const CONFIG_SCHEMA_FIELDS = Object.keys(
   {
     type: true,
+    title: true,
     description: true,
+    deprecated: true,
     secret: true,
     properties: true,
     additionalProperties: true,
     items: true,
+    default: true,
+    'x-default-text': true,
   } satisfies Record<keyof ToolConfigSchema, true>,
 );
 
