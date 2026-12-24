@@ -71,7 +71,13 @@ Deno.test('validateToolInfo - accepts every field in each form BB reads', () => 
       type: 'object',
       properties: {
         apiKey: { type: ['string', 'null'], secret: true },
-        models: { type: 'array', default: [], 'x-default-text': 'All available models' },
+        models: {
+          type: 'array',
+          title: 'Models to ask',
+          default: [],
+          'x-default-text': 'All available models',
+        },
+        mode: { type: 'string', deprecated: true },
       },
       additionalProperties: { type: 'array', items: { type: 'string' } },
     },
@@ -149,8 +155,8 @@ Deno.test('validateToolInfo - wrong types and nested mistakes name the full fiel
     }),
     [
       '"configSchema.properties.apiKey.secert" is not a known field (did you mean "secret"?); ' +
-      'accepted fields: type, description, secret, properties, additionalProperties, items, ' +
-      'default, x-default-text and the other JSON Schema keywords',
+      'accepted fields: type, title, description, deprecated, secret, properties, ' +
+      'additionalProperties, items, default, x-default-text and the other JSON Schema keywords',
     ],
   );
   const [capability] = validateToolInfo({

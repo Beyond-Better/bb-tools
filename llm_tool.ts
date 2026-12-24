@@ -194,7 +194,12 @@ export interface LLMToolLogEntryFormattedResult {
  */
 export interface ToolConfigSchema {
   type?: string | string[];
+  /** The option's name on BB's settings screens; without one, BB makes it from the option's key. */
+  title?: string;
+  /** What the option does, shown beside it on the settings screens. */
   description?: string;
+  /** The option has no effect (any more): BB doesn't offer it, but keeps a stored value. */
+  deprecated?: boolean;
   secret?: boolean;
   properties?: Record<string, ToolConfigSchema>;
   additionalProperties?: boolean | ToolConfigSchema;
